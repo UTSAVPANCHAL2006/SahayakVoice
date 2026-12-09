@@ -1,5 +1,5 @@
 """
-Greet Node for Sahayak Voice V2.
+Greet Node for Sahayak Voice.
 Initializes outbound call and greets customer in Gujarati.
 """
 

@@ -1,5 +1,5 @@
 """
-Unified CallState for Sahayak Voice V2.
+Unified CallState for Sahayak Voice.
 Holds the complete conversation state across all 8 nodes.
 """
 

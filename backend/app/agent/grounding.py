@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from app.agent.names import salute
+
 import re
 from typing import Any
 
@@ -11,7 +13,7 @@ def isChargeDiscrepancyQuestion(user_text: str) -> bool:
     t = (user_text or "").lower()
     patterns = (
         "last time", "pehla", "pahela", "pahle", "aagal", "aagle", "aagalna",
-        "kem vadhi", "keno vadhi", "kem vagyu", "charge kem", "523 kem", "256",
+        "kem vadhi", "keno vadhi", "kem vagyu", "charge kem", "charge kem vadhyo", "charge vadhu",
         "vdhu kem", "vahu kem", "vadharo", "vadhyo", "why more", "why this much",
         "last vakhte", "पहले", "pahle",
     )
@@ -90,18 +92,18 @@ def explainGuidanceFromSnapshot(snapshot: dict[str, Any], user_text: str, custom
 
     if "LIEN" in issue:
         lien = snapshot.get("lienDetails") or {}
-        ref = lien.get("referenceNumber") or "IT-ATTACH-2026-8891"
-        amt = int(lien.get("lienAmount") or snapshot.get("holdAmountInr") or 38419)
+        ref = lien.get("referenceNumber") or ""
+        amt = int(lien.get("lienAmount") or snapshot.get("holdAmountInr") or 0)
         authority = lien.get("authority") or "આવકવેરા વિભાગ"
 
         if any(w in t for w in ("bank", "branch", "બ્રાન્ચ", "બેંક", "aavu", "આવું", "sampark")):
             return (
-                f"{name}ભાઈ, તમે ચોક્કસ બ્રાન્ચમાં આવી શકો છો. બ્રાન્ચમાંથી તમને આવકવેરા આદેશ સંદર્ભ {ref} નો અધિકૃત લેટર મળશે. "
+                f"{salute(name)}, તમે ચોક્કસ બ્રાન્ચમાં આવી શકો છો. બ્રાન્ચમાંથી તમને આવકવેરા આદેશ સંદર્ભ {ref} નો અધિકૃત લેટર મળશે. "
                 f"પરંતુ લિયન સરકારી આદેશથી હોવાથી, તેને દૂર કરવા માટે આવકવેરા વિભાગનું ક્લિયરન્સ જરૂરી છે. "
                 f"ત્યાં સુધી તમે બાકીના ₹{avail:,} સંપૂર્ણપણે વાપરી શકો છો."
             )
         return (
-            f"{name}ભાઈ, લિયન હટાવવા માટે તમારે {authority} સાથે નોટિસ સંદર્ભ {ref} બાબતે સંપર્ક કરી સમાધાન કરવું પડશે. "
+            f"{salute(name)}, લિયન હટાવવા માટે તમારે {authority} સાથે નોટિસ સંદર્ભ {ref} બાબતે સંપર્ક કરી સમાધાન કરવું પડશે. "
             f"તેમનું ક્લિયરન્સ મળતા જ બેંક ₹{amt:,} ની રકમ પરથી લિયન તરત હટાવી દેશે. "
             f"હાલ તમારા ખાતામાં રહેલા ₹{avail:,} સંપૂર્ણપણે સુરક્ષિત અને વાપરવા માટે ઉપલબ્ધ છે."
         )
@@ -109,11 +111,11 @@ def explainGuidanceFromSnapshot(snapshot: dict[str, Any], user_text: str, custom
     if "INOPERATIVE" in issue:
         if any(w in t for w in ("emergency", "ઇમરજન્સી", "તાત્કાલિક", "urgent")):
             return (
-                f"{name}ભાઈ, જો તાત્કાલિક જરૂર હોય તો આજે જ આધાર કાર્ડ અને પાન કાર્ડ સાથે તમારી હોમ બ્રાન્ચમાં જાઓ. "
+                f"{salute(name)}, જો તાત્કાલિક જરૂર હોય તો આજે જ આધાર કાર્ડ અને પાન કાર્ડ સાથે તમારી હોમ બ્રાન્ચમાં જાઓ. "
                 f"બ્રાન્ચ મેનેજર સમક્ષ ઇમરજન્સી જણાવીને બાયોમેટ્રિક Re-KYC કરાવવાથી ખાતું ૨૪ કલાકની અંદર સક્રિય થઈ જશે અને સમગ્ર રકમ ઉપલબ્ધ થઈ જશે."
             )
         return (
-            f"{name}ભાઈ, ૨ વર્ષથી વ્યવહાર ન થવાથી ખાતું ઇનઓપરેટિવ થયું છે. "
+            f"{salute(name)}, ૨ વર્ષથી વ્યવહાર ન થવાથી ખાતું ઇનઓપરેટિવ થયું છે. "
             f"તેને ફરી ચાલુ કરવા માટે તમારી હોમ બ્રાન્ચમાં આધાર કાર્ડ, પાન કાર્ડ અને પાસપોર્ટ સાઇઝ ફોટો સાથે Re-KYC ફોર્મ આપવું પડશે. "
             f"આ પ્રક્રિયા બિલકુલ વિનામૂલ્યે છે અને સામાન્ય રીતે ૨૪ કલાકમાં ખાતું સક્રિય થઈ જશે."
         )
@@ -122,27 +124,27 @@ def explainGuidanceFromSnapshot(snapshot: dict[str, Any], user_text: str, custom
         freeze_dt = snapshot.get("freezeDetails") or {}
         docs = freeze_dt.get("requiredDocuments", "Aadhaar Card અને PAN Card")
         return (
-            f"{name}ભાઈ, કેવાયસી રિન્યુઅલ બાકી હોવાથી ખાતા પર ડેબિટ ફ્રીઝ છે. "
+            f"{salute(name)}, કેવાયસી રિન્યુઅલ બાકી હોવાથી ખાતા પર ડેબિટ ફ્રીઝ છે. "
             f"તેને હટાવવા માટે {docs} ની નકલ સાથે નજીકની બ્રાન્ચમાં Re-KYC ફોર્મ જમા કરો. "
             f"દસ્તાવેજ ચકાસ્યા બાદ ૨ થી ૪ કલાકમાં ડેબિટ ફ્રીઝ અનફ્રીઝ થઈ જશે."
         )
 
     if "CHEQUE" in issue:
         cheque = snapshot.get("cheque") or {}
-        chq_no = cheque.get("chequeNumber", "847293")
-        amt = cheque.get("amountInr", 49847)
-        chg = cheque.get("chargesInr", 523)
+        chq_no = cheque.get("chequeNumber", "")
+        amt = cheque.get("amountInr") or 0
+        chg = cheque.get("chargesInr") or 0
         return (
-            f"{name}ભાઈ, ચેક નંબર {chq_no} માટે ₹{chg:,} બાઉન્સ ચાર્જ લાગ્યો છે. "
+            f"{salute(name)}, ચેક નંબર {chq_no} માટે ₹{chg:,} બાઉન્સ ચાર્જ લાગ્યો છે. "
             f"હવે ખાતામાં ચેકની રકમ ₹{amt:,} અને ચાર્જ જમા કરાવો, અને પાર્ટીને ચેક ફરી રજૂ કરવા અથવા સીધા NEFT/UPI થી પેમેન્ટ કરી શકો છો."
         )
 
     if "HOLD" in issue:
         hold_dt = snapshot.get("holdDetails") or {}
-        ref = hold_dt.get("referenceNumber", "UPI-HOLD-2026-3021")
+        ref = hold_dt.get("referenceNumber", "")
         hold_amt = int(snapshot.get("holdAmountInr") or 12500)
         return (
-            f"{name}ભાઈ, ₹{hold_amt:,} ની રકમ સંદર્ભ {ref} હેઠળ સુરક્ષા વેરિફિકેશન માટે હોલ્ડ પર છે. "
+            f"{salute(name)}, ₹{hold_amt:,} ની રકમ સંદર્ભ {ref} હેઠળ સુરક્ષા વેરિફિકેશન માટે હોલ્ડ પર છે. "
             f"આ રકમ ૨ કાર્યકારી દિવસમાં આપોઆપ ક્લિયર થઈ જાય છે. જો ૪૮ કલાકમાં ક્લિયર ન થાય, તો અમે તાત્કાલિક સર્વિસ રિક્વેસ્ટ નોંધાવી શકીએ છીએ."
         )
 
@@ -166,7 +168,7 @@ def explainFundsFromSnapshot(snapshot: dict[str, Any], customer_name: str) -> st
         authority = lien.get("authority") or "આવકવેરા વિભાગ"
         ref_bit = f" (સંદર્ભ {ref})" if ref else ""
         return (
-            f"{name}ભાઈ, તમારા ખાતામાં કુલ ₹{ledger:,} છે. તેમાંથી ₹{hold:,} પર લિયન{ref_bit} "
+            f"{salute(name)}, તમારા ખાતામાં કુલ ₹{ledger:,} છે. તેમાંથી ₹{hold:,} પર લિયન{ref_bit} "
             f"({authority}) લાગેલી છે — આ રકમ ગઈ નથી, પરંતુ હાલ વાપરી શકાતી નથી. "
             f"બાકીની ઉપલબ્ધ રકમ ₹{avail:,} છે જે તમે વાપરી શકો છો."
         )
@@ -176,18 +178,18 @@ def explainFundsFromSnapshot(snapshot: dict[str, Any], customer_name: str) -> st
         ref = hd.get("referenceNumber") or ""
         ref_bit = f" સંદર્ભ {ref}." if ref else ""
         return (
-            f"{name}ભાઈ, કુલ ₹{ledger:,} માંથી ₹{hold:,} હોલ્ડમાં છે{ref_bit} "
+            f"{salute(name)}, કુલ ₹{ledger:,} માંથી ₹{hold:,} હોલ્ડમાં છે{ref_bit} "
             f"ઉપલબ્ધ રકમ ₹{avail:,} છે. હોલ્ડ રકમ ગઈ નથી — સેટલમેન્ટ/ચકાસણી પછી સ્થિતિ અપડેટ થશે."
         )
 
     if avail != ledger:
         return (
-            f"{name}ભાઈ, કુલ લેજર બેલેન્સ ₹{ledger:,} છે અને હાલ વાપરી શકાય તેવી રકમ ₹{avail:,} છે. "
+            f"{salute(name)}, કુલ લેજર બેલેન્સ ₹{ledger:,} છે અને હાલ વાપરી શકાય તેવી રકમ ₹{avail:,} છે. "
             f"બાકીની ₹{ledger - avail:,} રકમ હાલ મર્યાદા/હોલ્ડ અંતર્ગત છે."
         )
 
     return (
-        f"{name}ભાઈ, તમારા ખાતામાં કુલ ₹{ledger:,} છે અને હાલ વાપરી શકાય તેવી રકમ પણ ₹{avail:,} છે."
+        f"{salute(name)}, તમારા ખાતામાં કુલ ₹{ledger:,} છે અને હાલ વાપરી શકાય તેવી રકમ પણ ₹{avail:,} છે."
     )
 
 

@@ -1,5 +1,5 @@
 """
-Banking data and service tools for Sahayak Voice V2.
+Banking data and service tools for Sahayak Voice.
 Encapsulates ground-truth banking facts for all 5 retail banking cases:
 1. Cheque Bounce
 2. Lien
@@ -20,6 +20,8 @@ SEED_ACCOUNTS: list[dict[str, Any]] = [
         "cifId": "CIF-CHQ-001",
         "fullName": "Hardik Patel",
         "customerName": "Hardik Patel",
+        "customerNameGu": "હાર્દિક પટેલ",
+        "gender": "male",
         "mobile": "9824716390",
         "maskedAcct": "XXXX7294",
         "expectedLast4": "7294",
@@ -36,6 +38,9 @@ SEED_ACCOUNTS: list[dict[str, Any]] = [
             "bounceDate": "28 સપ્ટેમ્બર 2026",
             "reasonCode": "NSF - Insufficient Funds (અપૂરતું બેલેન્સ)",
             "chargesInr": 523,
+            # Bank's return-charge slabs; the agent explains the charge from these.
+            "chargeSlabThresholdInr": 25000,
+            "lowerSlabChargeInr": 256,
         },
         "extra": {
             "chequeNumber": "847293",
@@ -50,6 +55,8 @@ SEED_ACCOUNTS: list[dict[str, Any]] = [
         "cifId": "CIF-LIEN-001",
         "fullName": "Pratik Sharma",
         "customerName": "Pratik Sharma",
+        "customerNameGu": "પ્રતિક શર્મા",
+        "gender": "male",
         "mobile": "9873165482",
         "maskedAcct": "XXXX4521",
         "expectedLast4": "4521",
@@ -79,6 +86,8 @@ SEED_ACCOUNTS: list[dict[str, Any]] = [
         "cifId": "CIF-HOLD-001",
         "fullName": "Amit Singh",
         "customerName": "Amit Singh",
+        "customerNameGu": "અમિત સિંહ",
+        "gender": "male",
         "mobile": "9815529047",
         "maskedAcct": "XXXX5619",
         "expectedLast4": "5619",
@@ -105,6 +114,8 @@ SEED_ACCOUNTS: list[dict[str, Any]] = [
         "cifId": "CIF-FRZ-001",
         "fullName": "Vikram Mehta",
         "customerName": "Vikram Mehta",
+        "customerNameGu": "વિક્રમ મહેતા",
+        "gender": "male",
         "mobile": "9820014729",
         "maskedAcct": "XXXX3182",
         "expectedLast4": "3182",
@@ -131,6 +142,8 @@ SEED_ACCOUNTS: list[dict[str, Any]] = [
         "cifId": "CIF-INOP-001",
         "fullName": "Sunil Rao",
         "customerName": "Sunil Rao",
+        "customerNameGu": "સુનીલ રાવ",
+        "gender": "male",
         "mobile": "9892147365",
         "maskedAcct": "XXXX8920",
         "expectedLast4": "8920",
@@ -158,6 +171,14 @@ SEED_ACCOUNTS: list[dict[str, Any]] = [
 def listScenarioAccounts() -> list[dict[str, Any]]:
     """Returns the 5 canonical banking scenarios for dashboard and tests."""
     return list(SEED_ACCOUNTS)
+
+
+def findAccount(account_id: str | None) -> dict[str, Any] | None:
+    """Returns the seed account with this id, or None."""
+    for acc in SEED_ACCOUNTS:
+        if acc["accountId"].lower() == (account_id or "").lower():
+            return dict(acc)
+    return None
 
 
 def getAccountSnapshot(account_id: str, db: Any = None) -> dict[str, Any]:
@@ -223,12 +244,13 @@ def executeBankingTool(tool_name: str, arguments: dict[str, Any], snapshot: dict
         return snapshot.get("inoperativeDetails") or {"notice": "Account is active"}
 
     if name == "list_recent_transactions":
-        return {
-            "transactions": [
-                {"date": "2026-09-25", "desc": "ATM Cash Withdrawal", "amount": -2000, "type": "DEBIT"},
-                {"date": "2026-09-20", "desc": "NEFT Salary Credit", "amount": 35000, "type": "CREDIT"},
-            ]
-        }
+        # Never invent transactions: the seed data has none, and made-up
+        # activity would contradict cases like a 2-year dormant account.
+        txns = list(snapshot.get("recentTransactions") or [])
+        limit = int(arguments.get("limit") or 5)
+        if not txns:
+            return {"transactions": [], "notice": "No recent transactions are on record for this account."}
+        return {"transactions": txns[: max(1, min(limit, 5))]}
 
     if name == "create_demo_service_request":
         cat = arguments.get("category", "General Inquiry")

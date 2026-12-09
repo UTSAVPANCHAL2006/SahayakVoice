@@ -1,5 +1,5 @@
 """
-End call prompts for Sahayak Voice V2.
+End call prompts for Sahayak Voice.
 Warm, professional Gujarati closing messages — like a real Indian bank agent.
 Gender-aware: ભાઈ for male, બેન for female.
 """
@@ -31,9 +31,9 @@ def _getSuffix(first_name: str) -> str:
 
 
 def buildCallEndReply(customer_name: str) -> str:
+    from app.agent.names import salute
+
     global _closing_index
-    name = customer_name.split()[0] if customer_name else "ગ્રાહક"
-    suffix = _getSuffix(name)
     phrase = _CLOSING_PHRASES[_closing_index % len(_CLOSING_PHRASES)]
     _closing_index += 1
-    return phrase.format(name=name, suffix=suffix)
+    return phrase.format(name=salute(customer_name), suffix="")

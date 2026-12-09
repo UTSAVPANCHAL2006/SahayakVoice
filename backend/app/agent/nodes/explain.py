@@ -1,5 +1,5 @@
 """
-Explain Node for Sahayak Voice V2.
+Explain Node for Sahayak Voice.
 Provides the initial, factual explanation of the primary banking issue.
 """
 

@@ -38,6 +38,123 @@ function caseLabel(issue?: string) {
   return map[issue.toUpperCase()] || issue.replace(/_/g, " ");
 }
 
+/**
+ * Simple energy-based voice activity detection, so the customer does not have
+ * to tap the mic again: once speech has started, ~1.1 s of silence ends the
+ * turn. Gives up after 8 s with no speech, and caps a turn at 25 s.
+ * Returns a cleanup function.
+ */
+function watchForEndOfSpeech(stream: MediaStream, onEnd: () => void): () => void {
+  const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return () => {};
+  const ctx = new Ctx();
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 1024;
+  ctx.createMediaStreamSource(stream).connect(analyser);
+  const buf = new Float32Array(analyser.fftSize);
+  const started = performance.now();
+  let spokeAt = 0;
+  let lastVoice = 0;
+  let raf = 0;
+  let done = false;
+
+  const finish = () => {
+    if (done) return;
+    done = true;
+    cancelAnimationFrame(raf);
+    ctx.close().catch(() => {});
+  };
+  const tick = () => {
+    analyser.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+    const rms = Math.sqrt(sum / buf.length);
+    const now = performance.now();
+    if (rms > 0.018) {
+      if (!spokeAt) spokeAt = now;
+      lastVoice = now;
+    }
+    const silentAfterSpeech = spokeAt && now - lastVoice > 1100 && now - spokeAt > 400;
+    const neverSpoke = !spokeAt && now - started > 8000;
+    if (silentAfterSpeech || neverSpoke || now - started > 25000) {
+      finish();
+      onEnd();
+      return;
+    }
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+  return finish;
+}
+
+const FLOW_STEPS = [
+  { id: "greet", label: "Greet", hint: "Name and reason for the call" },
+  { id: "consent", label: "Consent", hint: "Can the customer talk now?" },
+  { id: "verify", label: "Verify", hint: "Last 4 digits of the account" },
+  { id: "explain", label: "Explain", hint: "Exact facts from the record" },
+  { id: "conversation", label: "Conversation", hint: "Follow-ups, grounded LLM" },
+  { id: "handoff", label: "Handoff", hint: "Senior manager, if asked" },
+  { id: "end", label: "Close", hint: "Warm goodbye" },
+];
+
+function flowIndex(phase: string, verified: boolean): number {
+  switch (phase) {
+    case "connecting": return 0;
+    case "consent": return 1;
+    case "verify": return 2;
+    case "fetch":
+    case "explain": return 3;
+    case "conversation": return verified ? 4 : 3;
+    case "handoff_connecting":
+    case "handoff": return 5;
+    case "end": return 6;
+    default: return 0;
+  }
+}
+
+type QuickReply = { gu: string; en: string };
+
+/* The agent listens in Gujarati, so quick replies send Gujarati text;
+   the button shows what it means in English. */
+const CASE_QUESTIONS: Record<string, QuickReply[]> = {
+  CHEQUE_BOUNCE: [
+    { gu: "આટલો ચાર્જ કેમ લાગ્યો?", en: "Why such a high charge?" },
+    { gu: "હવે પેમેન્ટ કેવી રીતે કરું?", en: "How do I pay now?" },
+  ],
+  LIEN: [
+    { gu: "મારા પૈસા કેમ રોકાયા છે?", en: "Why is my money blocked?" },
+    { gu: "લિયન કેવી રીતે હટશે?", en: "How is the lien removed?" },
+  ],
+  HOLD: [
+    { gu: "પૈસા ક્યારે છૂટશે?", en: "When is the money released?" },
+    { gu: "હું કેટલા વાપરી શકું?", en: "How much can I use?" },
+  ],
+  DEBIT_FREEZE: [
+    { gu: "ફ્રીઝ કેવી રીતે હટશે?", en: "How is the freeze lifted?" },
+    { gu: "કયા દસ્તાવેજ લાવવા?", en: "Which documents do I bring?" },
+  ],
+  INOPERATIVE: [
+    { gu: "ખાતું ફરી કેવી રીતે ચાલુ થશે?", en: "How do I reactivate it?" },
+    { gu: "કોઈ ચાર્જ લાગશે?", en: "Is there any charge?" },
+  ],
+};
+
+/** Demo helper: plausible customer replies for the current step. */
+function quickReplies(phase: string, issue: string, last4?: string): QuickReply[] {
+  if (phase === "consent" || phase === "connecting") {
+    return [{ gu: "હા, બોલો", en: "Yes, go ahead" }, { gu: "હું ગાડી ચલાવું છું", en: "I'm driving" }];
+  }
+  if (phase === "verify") {
+    return last4
+      ? [{ gu: `છેલ્લા ચાર આંકડા ${last4} છે`, en: `Last four digits are ${last4}` }, { gu: "0000", en: "Wrong digits: 0000" }]
+      : [];
+  }
+  const qs = CASE_QUESTIONS[(issue || "").toUpperCase()] || [];
+  const thanks = { gu: "આભાર, બસ આટલું જ", en: "Thanks, that's all" };
+  if (phase === "handoff" || phase === "handoff_connecting") return [...qs.slice(0, 1), thanks];
+  return [...qs, { gu: "મને મેનેજર સાથે વાત કરાવો", en: "Let me talk to a manager" }, thanks];
+}
+
 function MicIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -80,6 +197,7 @@ function CallPageInner() {
   const [proof, setProof] = useState<Record<string, unknown> | null>(null);
   const [caseRef, setCaseRef] = useState<string | null>(null);
   const [phase, setPhase] = useState("connecting");
+  const [turnMetrics, setTurnMetrics] = useState<{ agentMs: number; firstSentenceMs: number | null; streamed: boolean } | null>(null);
   const [verified, setVerified] = useState(false);
   const [input, setInput] = useState("");
   const [connected, setConnected] = useState(false);
@@ -120,18 +238,26 @@ function CallPageInner() {
   const audioPlayingRef = useRef(false);
   const voiceOnRef = useRef(voiceOn);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const firstSeenRef = useRef<Map<string, string>>(new Map());
   const chunksRef = useRef<BlobPart[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
+  // Stops the voice-activity loop of the current recording, if any.
+  const stopListeningRef = useRef<(() => void) | null>(null);
   const reconnectRef = useRef(0);
+  // Newest turn the server has started; audio from older turns is stale.
+  const latestTurnRef = useRef(0);
+  // Turn whose remaining audio the customer interrupted.
+  const interruptedTurnRef = useRef(0);
   voiceOnRef.current = voiceOn;
 
   // Call timer
   useEffect(() => {
+    if (phase === "end") return; // freeze the timer when the call ends
     const interval = setInterval(() => {
       setElapsedSec(Math.floor((Date.now() - callStartTime) / 1000));
     }, 1000);
     return () => clearInterval(interval);
-  }, [callStartTime]);
+  }, [callStartTime, phase]);
 
   function formatDuration(sec: number) {
     const m = Math.floor(sec / 60);
@@ -186,6 +312,11 @@ function CallPageInner() {
 
   // ── Audio queue helpers ───────────────────────────────────────────────
   function interruptAgentAudio() {
+    // Barge-in: tell the server to stop synthesising, and drop what is in flight.
+    interruptedTurnRef.current = latestTurnRef.current;
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: "interrupt" }));
+    }
     audioQueueRef.current = [];
     audioPlayingRef.current = false;
     if (revealIntervalRef.current) { clearInterval(revealIntervalRef.current); revealIntervalRef.current = null; }
@@ -240,7 +371,8 @@ function CallPageInner() {
     setTtsPending(false);
     if (!voiceOnRef.current) return;
     // Sync text reveal with each arriving audio clause
-    if (typeof audioPart === "number" && typeof audioParts === "number" && pendingFullTextRef.current) {
+    // audioParts is 0 while a reply is still streaming from the model: no proportional jump then.
+    if (typeof audioPart === "number" && typeof audioParts === "number" && audioParts > 0 && pendingFullTextRef.current) {
       accelerateReveal(audioPart - 1, audioParts);
     }
     audioQueueRef.current.push({ base64, mime, pauseAfterMs });
@@ -265,6 +397,24 @@ function CallPageInner() {
     };
     ws.onmessage = (ev) => {
       const data = JSON.parse(ev.data);
+      const turn = typeof data.turnId === "number" ? data.turnId : null;
+      if (data.type === "state" && turn !== null) latestTurnRef.current = Math.max(latestTurnRef.current, turn);
+      if (data.type === "audio" && turn !== null && (turn < latestTurnRef.current || turn <= interruptedTurnRef.current)) return;
+      if (data.type === "speech_end") {
+        if (turn === latestTurnRef.current && !audioPlayingRef.current && audioQueueRef.current.length === 0) {
+          setAgentSpeaking(false);
+          finaliseReveal();
+        }
+        return;
+      }
+      if (data.type === "error") {
+        setVoiceWarning(data.message || "Something went wrong on the call.");
+        return;
+      }
+      if (data.type === "metrics") {
+        setTurnMetrics({ agentMs: data.agentMs, firstSentenceMs: data.firstSentenceMs ?? null, streamed: !!data.streamed });
+        return;
+      }
       if (data.type === "state") {
         setSnapshot(data.snapshot || null);
         setProof(data.proof || null);
@@ -301,7 +451,7 @@ function CallPageInner() {
           setMessages(incomingMsgs);
         }
 
-        if (data.audioBase64) playAudio(data.audioBase64, data.audioMime || "audio/mpeg", data.pauseAfterMs || 0);
+        if (data.audioBase64) playAudio(data.audioBase64, data.audioMime || "audio/wav", data.pauseAfterMs || 0);
       }
       if (data.type === "voice_warning") {
         setVoiceWarning(data.message || "Sarvam Voice AI credits exhausted. Text conversation remains active.");
@@ -309,15 +459,17 @@ function CallPageInner() {
       if (data.type === "audio" && data.audioBase64) {
         playAudio(
           data.audioBase64,
-          data.audioMime || "audio/mpeg",
+          data.audioMime || "audio/wav",
           typeof data.pauseAfterMs === "number" ? data.pauseAfterMs : 0,
           data.audioPart,
           data.audioParts,
         );
       }
     };
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       setConnected(false);
+      // 4404 = the server does not know this session; retrying cannot help.
+      if (ev.code === 4404) reconnectRef.current = 99;
       const n = reconnectRef.current + 1;
       reconnectRef.current = n;
       if (n <= 5) setTimeout(() => connect(), Math.min(1000 * n, 5000));
@@ -335,9 +487,14 @@ function CallPageInner() {
 
   async function handleEndCall() {
     setEndingCall(true);
+    interruptAgentAudio();
+    stopListeningRef.current?.();
     try {
       await endCallSession(sessionId);
       setPhase("end");
+      // Hang up the line too: no reconnect after the operator ends the call.
+      reconnectRef.current = 99;
+      wsRef.current?.close();
     } catch {
       setPhase("end");
     } finally {
@@ -348,7 +505,7 @@ function CallPageInner() {
   function sendText(text: string) {
     const trimmed = text.trim();
     if (!trimmed || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
-    const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     setMessages((prev) => [...prev, { role: "user", content: trimmed, ts }]);
     wsRef.current.send(JSON.stringify({ type: "user", text: trimmed }));
     setInput("");
@@ -377,6 +534,8 @@ function CallPageInner() {
       chunksRef.current = [];
       rec.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
       rec.onstop = async () => {
+        stopListeningRef.current?.();
+        stopListeningRef.current = null;
         setListening(false);
         streamRef.current?.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
@@ -384,7 +543,7 @@ function CallPageInner() {
         const blob = new Blob(chunksRef.current, { type: mime });
         if (blob.size < 400) { setMicHint("No speech detected — try again"); return; }
         const sttLang = "gujarati";
-        setMicHint("Transcribing (ગુજરાતી)…");
+        setMicHint("Transcribing Gujarati…");
         try {
           const text = await transcribeAudio(blob, sttLang, sessionId, ext);
           if (text.trim()) { setMicHint(""); sendText(text); }
@@ -396,7 +555,10 @@ function CallPageInner() {
       recorderRef.current = rec;
       rec.start(200);
       setListening(true);
-      setMicHint("● Listening (GU) — speak full sentence, tap mic to send");
+      setMicHint("Listening… speak in Gujarati. It sends when you pause.");
+      stopListeningRef.current = watchForEndOfSpeech(stream, () => {
+        if (rec.state !== "inactive") { try { rec.requestData(); } catch { /* ignore */ } rec.stop(); }
+      });
     } catch {
       setMicHint("Allow microphone access in the browser");
     }
@@ -420,7 +582,7 @@ function CallPageInner() {
   } | null;
 
   const effectiveLang = "gujarati";
-  const langLabel = "ગુજરાતી";
+  const langLabel = "Gujarati";
 
   useEffect(() => {
     const pending = loadPendingCallContext();
@@ -488,7 +650,7 @@ function CallPageInner() {
       <div className="workbench">
         <header className="call-command-bar">
           <div className="call-command-bar__left">
-            <Link href="/dashboard" className="call-command-bar__back">← Customer Queue</Link>
+            <Link href="/dashboard" className="call-command-bar__back">← Queue</Link>
             <div className="call-command-bar__title">
               <span className="call-command-bar__product">Sahayak Voice</span>
               <h1>Live call</h1>
@@ -511,8 +673,8 @@ function CallPageInner() {
           <div className="call-command-bar__meta">
             <span className="call-command-bar__status-label">Status</span>
             <span className={`call-command-bar__status ${connected ? "is-on" : ""}`}>
-              <span className="status-dot" style={{ background: connected ? "var(--ok)" : "#94a3b8" }} />
-              {connected ? "Connected" : "Connecting"}
+              <span className="status-dot" style={{ background: phase === "end" ? "var(--text-dim)" : connected ? "var(--ok)" : "var(--warn)" }} />
+              {phase === "end" ? "Call ended" : connected ? "Connected" : "Connecting"}
             </span>
             <span>{langLabel}</span>
             <span className="call-command-bar__timer">{formatDuration(elapsedSec)}</span>
@@ -538,55 +700,73 @@ function CallPageInner() {
         </header>
 
         <div className="workbench-grid">
-          <aside className="customer-rail" aria-label="Customer context">
-            <div className="rail-section">
-              <div className="rail-section__label">Customer</div>
-              <div className="rail-section__primary">
-                {customerName || "Customer on line"}
+          <aside className="customer-rail" aria-label="Call progress">
+            <div className="flow-tile">
+              <div className="flow-tile__head">
+                <span>Call flow</span>
+                <span className={`flow-tile__mode ${phase === "handoff" || phase === "handoff_connecting" ? "is-human" : ""}`}>
+                  {phase === "handoff" || phase === "handoff_connecting" ? "Manager" : phase === "end" ? "Ended" : "AI agent"}
+                </span>
               </div>
-            </div>
-            <hr className="rail-divider" />
-            <div className="rail-section">
-              <div className="rail-section__label">Account</div>
-              <div className="rail-section__mono">{accountDisplay}</div>
-            </div>
-            <hr className="rail-divider" />
-            <div className="rail-section">
-              <div className="rail-section__label">Case</div>
-              <div className="rail-section__value">{caseLabel(primaryIssue)}</div>
-            </div>
-            <hr className="rail-divider" />
-            <div className="rail-section">
-              <div className="rail-section__label">Language</div>
-              <div className="rail-section__value">
-                Gujarati (ગુજરાતી)
+              <ol className="flow-steps">
+                {FLOW_STEPS.map((step, i) => {
+                  const current = flowIndex(phase, verified);
+                  const state = i < current ? "done" : i === current ? (phase === "end" ? "done" : "now") : "next";
+                  return (
+                    <li key={step.id} className={`flow-step flow-step--${state}`}>
+                      <span className="flow-step__dot" aria-hidden />
+                      <div>
+                        <b>{step.label}</b>
+                        <span>{step.hint}</span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+              <div className="flow-tile__voice">
+                <span className={`flow-wave flow-wave--${agentStatusClass}`} aria-hidden>
+                  {Array.from({ length: 14 }).map((_, i) => <i key={i} style={{ animationDelay: `${(i % 5) * 80}ms` }} />)}
+                </span>
+                <span>{voiceStateLabel}</span>
+                <span className="flow-tile__speaker mono">{voiceMeta?.speaker || "kavya"}</span>
               </div>
+              {turnMetrics && (
+                <div className="turn-metrics" aria-label="Latency of the last turn">
+                  <div>
+                    <span>Agent turn</span>
+                    <b className={turnMetrics.agentMs < 800 ? "is-fast" : ""}>{turnMetrics.agentMs} ms</b>
+                  </div>
+                  <div>
+                    <span>First sentence</span>
+                    <b className={turnMetrics.firstSentenceMs !== null && turnMetrics.firstSentenceMs < 800 ? "is-fast" : ""}>
+                      {turnMetrics.firstSentenceMs !== null ? `${turnMetrics.firstSentenceMs} ms` : "—"}
+                    </b>
+                  </div>
+                  <span className="turn-metrics__note">
+                    {turnMetrics.streamed ? "Reply streamed into speech while the model wrote it." : "Not streamed: a rule-based turn, or voice is off."}
+                  </span>
+                </div>
+              )}
             </div>
-            <hr className="rail-divider" />
-            <div className="rail-section">
+
+            <div className="rail-card">
               <div className="rail-section__label">Verification</div>
               <div className={`rail-verify ${verified ? "rail-verify--ok" : ""}`}>
                 <span className="status-dot" style={{ background: verified ? "var(--ok)" : "var(--warn)" }} />
-                {verified ? "Verified" : "Pending"}
+                {verified ? "Verified · facts unlocked" : "Waiting for last 4 digits"}
               </div>
+              {!verified && <p className="rail-note">No balance or case detail is shared before this.</p>}
             </div>
-            {!verified && (
-              <p className="rail-note">Banking context locked until verification.</p>
-            )}
 
             {supervisorPanelEnabled && (
-              <>
-                <hr className="rail-divider rail-divider--spaced" />
-                <div className="rail-section rail-section--compact">
-                  <div className="rail-section__label">Supervisor</div>
-                  <div className="rail-section__value">Monitoring</div>
-                  {supervisorHint?.expectedLast4 ? (
-                    <SupervisorOnlyLast4 digits={supervisorHint.expectedLast4} />
-                  ) : (
-                    <p className="rail-note">Verification hint available after session sync.</p>
-                  )}
-                </div>
-              </>
+              <div className="rail-card">
+                <div className="rail-section__label">Supervisor</div>
+                {supervisorHint?.expectedLast4 ? (
+                  <SupervisorOnlyLast4 digits={supervisorHint.expectedLast4} />
+                ) : (
+                  <p className="rail-note">Verification hint available after session sync.</p>
+                )}
+              </div>
             )}
           </aside>
 
@@ -596,45 +776,9 @@ function CallPageInner() {
             </div>
 
             {voiceWarning && (
-              <div
-                style={{
-                  background: "rgba(245, 158, 11, 0.12)",
-                  border: "1px solid rgba(245, 158, 11, 0.35)",
-                  borderRadius: "8px",
-                  padding: "10px 14px",
-                  margin: "8px 16px 4px 16px",
-                  color: "#fbbf24",
-                  fontSize: "12px",
-                  lineHeight: "1.4",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "10px",
-                }}
-                role="alert"
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <span style={{ fontSize: "15px" }}>⚠️</span>
-                  <span>
-                    <strong>Voice Notice:</strong> {voiceWarning}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setVoiceWarning(null)}
-                  style={{
-                    background: "transparent",
-                    border: "none",
-                    color: "#fbbf24",
-                    cursor: "pointer",
-                    fontSize: "14px",
-                    fontWeight: "bold",
-                    padding: "2px 6px",
-                  }}
-                  title="Dismiss"
-                >
-                  ✕
-                </button>
+              <div className="call-notice" role="alert">
+                <span>{voiceWarning}</span>
+                <button type="button" onClick={() => setVoiceWarning(null)} aria-label="Dismiss notice">✕</button>
               </div>
             )}
 
@@ -647,13 +791,12 @@ function CallPageInner() {
                 messages.map((m, i) => {
                   const isAgent = m.role !== "user";
                   const speakerLabel = m.speaker || (m.role === "manager" ? "Senior Manager" : isAgent ? "Sahayak" : "Customer");
-                  const ts =
-                    m.ts ||
-                    new Date().toLocaleTimeString([], {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                      second: "2-digit",
-                    });
+                  // Server messages carry no time: stamp each one the first time it is seen.
+                  const tsKey = `${i}:${m.role}:${m.content.slice(0, 24)}`;
+                  if (!m.ts && !firstSeenRef.current.has(tsKey)) {
+                    firstSeenRef.current.set(tsKey, new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+                  }
+                  const ts = m.ts || firstSeenRef.current.get(tsKey);
                   return (
                     <article
                       key={i}
@@ -694,6 +837,17 @@ function CallPageInner() {
             </div>
 
             {micHint && <p className="mic-hint mic-hint--inline" aria-live="polite">{micHint}</p>}
+
+            {phase !== "end" && connected && (
+              <div className="quick-replies" aria-label="Suggested customer replies">
+                <span className="quick-replies__label">Reply as customer</span>
+                {quickReplies(phase, primaryIssue, supervisorHint?.expectedLast4 || accountDisplay.match(/\d{4}$/)?.[0]).map((q) => (
+                  <button key={q.gu} type="button" className="quick-reply" title={q.gu} onClick={() => { interruptAgentAudio(); sendText(q.gu); }}>
+                    {q.en}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <footer className="call-console-footer">
               <div className="call-console-footer__voice" aria-live="polite">

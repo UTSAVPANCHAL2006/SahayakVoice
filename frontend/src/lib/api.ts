@@ -110,6 +110,11 @@ const SUPERVISOR =
   process.env.NEXT_PUBLIC_DEMO_SUPERVISOR_PANEL === "true" ||
   process.env.NEXT_PUBLIC_DEMO_SUPERVISOR_PANEL === "1";
 
+// Operator-console token for the supervisor endpoints (see SUPERVISOR_TOKEN on the API).
+const SUPERVISOR_HEADERS: HeadersInit = process.env.NEXT_PUBLIC_SUPERVISOR_TOKEN
+  ? { "X-Supervisor-Token": process.env.NEXT_PUBLIC_SUPERVISOR_TOKEN }
+  : {};
+
 export async function fetchScenarios(): Promise<Scenario[]> {
   const res = await fetch(`${getApiUrl()}/api/scenarios`, { cache: "no-store" });
   if (!res.ok) {
@@ -124,7 +129,10 @@ export async function fetchScenarios(): Promise<Scenario[]> {
 
 export async function fetchSupervisorScenarios(): Promise<SupervisorScenario[]> {
   if (!SUPERVISOR) return [];
-  const res = await fetch(`${getApiUrl()}/api/scenarios/supervisor`, { cache: "no-store" });
+  const res = await fetch(`${getApiUrl()}/api/scenarios/supervisor`, {
+    cache: "no-store",
+    headers: SUPERVISOR_HEADERS,
+  });
   if (!res.ok) return [];
   return res.json();
 }
@@ -135,6 +143,7 @@ export async function fetchCallSupervisorHint(
   if (!SUPERVISOR) return null;
   const res = await fetch(`${getApiUrl()}/api/calls/${encodeURIComponent(sessionId)}/supervisor`, {
     cache: "no-store",
+    headers: SUPERVISOR_HEADERS,
   });
   if (!res.ok) return null;
   return res.json();

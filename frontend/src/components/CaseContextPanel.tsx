@@ -67,7 +67,8 @@ export function CaseContextPanel({
   const fd = (snap?.freezeDetails || snap?.extra || {}) as Record<string, unknown>;
   const iod = (snap?.inoperativeDetails || snap?.extra || {}) as Record<string, unknown>;
 
-  const chequeNo = ch.chequeNumber ? `•••• ${String(ch.chequeNumber).slice(-4)}` : null;
+  const chequeNo = ch.chequeNumber ? `#${String(ch.chequeNumber)}` : null;
+  const chequeCharge = formatInrOptional(Number(ch.chargesInr || 0) || null);
   const chequeAmt = formatInrOptional(Number(ch.amount_inr || ch.amountInr || 0) || null);
   const chequeReason = String(ch.reason_code || ch.reasonCode || ch.reason || "").trim() || null;
 
@@ -108,8 +109,9 @@ export function CaseContextPanel({
               <>
                 <FactRow label="Cheque status" value="Returned" />
                 <FactRow label="Reason" value={chequeReason || "Insufficient balance"} />
-                <FactRow label="Reference" value={chequeNo} />
+                <FactRow label="Cheque no." value={chequeNo} />
                 <FactRow label="Amount" value={chequeAmt} />
+                <FactRow label="Return charge" value={chequeCharge} />
                 <FactRow label="Available" value={formatInrOptional(snap.availableBalanceInr as number)} />
               </>
             )}

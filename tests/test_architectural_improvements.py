@@ -124,10 +124,16 @@ def test_sentence_level_splitting_for_streaming_tts():
         "બરાબર Hardikભાઈ, હું તમને અમારા સિનિયર મેનેજર સાથે જોડું છું. "
         "કૃપા કરીને લાઇન પર રહેજો."
     )
-    chunks = splitIntoSpokenSentences(text)
+    chunks = splitIntoSpokenSentences(text, quick_start=False)
     assert len(chunks) == 2
     assert "સિનિયર મેનેજર" in chunks[0]
     assert "લાઇન પર રહેજો" in chunks[1]
+
+    # Quick start: a long first sentence is cut at its first comma so the
+    # first audio clip is short; nothing is lost or reordered.
+    quick = splitIntoSpokenSentences(text)
+    assert quick[0] == "બરાબર Hardikભાઈ,"
+    assert " ".join(quick) == text
 
     # Single-sentence returns single chunk
     single = "નમસ્તે! હું સહાયક બેંકમાંથી બોલું છું."
@@ -169,6 +175,9 @@ def test_decoupled_routing_and_conversation_step():
 
 def test_langfuse_observability_configured_and_active():
     from app.config import settings
+
+    if not settings.langfuseEnabled:
+        pytest.skip("LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY not set")
     from app.observability.tracing import isEnabled, traceVoiceTurn
 
     assert settings.langfuseEnabled is True

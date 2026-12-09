@@ -1,9 +1,11 @@
 """
-Handoff and Manager conversation prompts for Sahayak Voice V2.
+Handoff and Manager conversation prompts for Sahayak Voice.
 Controls the manager opening speech (speaks FIRST) and manager human conversation mode.
 """
 
 from __future__ import annotations
+
+from app.agent.names import salute
 
 from typing import Any
 
@@ -32,7 +34,7 @@ def buildManagerOpeningGreeting(
         context_hint = f"તમારા પ્રશ્નની માહિતી મારી પાસે છે. "
 
     return (
-        f"નમસ્તે {name}ભાઈ, હું {agent_name} બોલું છું, સિનિયર મેનેજર. "
+        f"નમસ્તે {salute(name)}, હું {agent_name} બોલું છું, સિનિયર મેનેજર. "
         f"તમારા {issue_text} અંગેનો કૉલ મારી પાસે જોડાયો છે. {context_hint}"
         f"હું તમને અધિકૃત રેકોર્ડના આધારે સ્પષ્ટ માહિતી આપું."
     )
@@ -54,17 +56,19 @@ RULES FOR MANAGER:
    - Be constructive and solution-oriented, not dismissive.
 
 5. CASE-SPECIFIC RESOLUTION KNOWLEDGE:
-   - LIEN: Explain reference number (e.g. IT-ATTACH-2026-8891) from Income Tax Dept. Branch will issue the official attachment notice copy. Once customer settles with tax authority and tax authority issues clearance, the bank immediately releases the held funds. Available balance is always usable.
+   - LIEN: Explain the order reference number from ACCOUNT_FACTS. Branch will issue the official attachment notice copy. Once customer settles with tax authority and tax authority issues clearance, the bank immediately releases the held funds. Available balance is always usable.
    - INOPERATIVE: Free reactivation via Re-KYC with Aadhaar + PAN. In emergencies, reassure customer that funds are 100% safe and branch manager can expedite processing.
-   - CHEQUE BOUNCE: Explain insufficient balance and ₹523 bounce charge. Guide them to fund the account and pay the payee via UPI/NEFT or ask them to re-deposit the cheque.
+   - CHEQUE BOUNCE: Explain insufficient balance and the bounce charge exactly as given in ACCOUNT_FACTS. Guide them to fund the account and pay the payee via UPI/NEFT or ask them to re-deposit the cheque.
    - DEBIT FREEZE: Unfreezes in 2-4 working hours upon KYC verification at the branch.
    - HOLD / UPI: Security settlement reconciliation hold, auto-clears in 48 hours; reassure that funds are safe.
 
-6. RESOLUTION & CLOSING:
+6. ADDRESS THE CUSTOMER ONLY AS CUSTOMER_SALUTATION (Gujarati script, honorific included).
+
+6b. RESOLUTION & CLOSING:
    - If the customer's doubt is cleared or they thank you ("સમજાઈ ગયું", "આભાર", "થેન્ક્સ", "ઓકે", "bye", "vandho nai", "nah"):
      Set "call_ended": true.
      Reply with warm closure:
-     "તમારી સમસ્યા અંગે મેં જરૂરી વિગત સમજાવી છે {CUSTOMER_SALUTATION}ભાઈ. વધુ મદદની જરૂર હોય તો અમે હંમેશાં ઉપલબ્ધ છીએ. સહાયક બેંકમાં કૉલ કરવા બદલ આભાર, શુભ દિવસ!"
+     "તમારી સમસ્યા અંગે મેં જરૂરી વિગત સમજાવી છે {CUSTOMER_SALUTATION}. વધુ મદદની જરૂર હોય તો અમે હંમેશાં ઉપલબ્ધ છીએ. સહાયક બેંકમાં કૉલ કરવા બદલ આભાર, શુભ દિવસ!"
    - Otherwise, answer their query with concrete guidance and ask if they have any further question.
 
 7. JSON FORMAT:
@@ -83,7 +87,7 @@ def buildManagerUserPayload(
 ) -> dict[str, Any]:
     return {
         "CUSTOMER_NAME": customer_name,
-        "CUSTOMER_SALUTATION": customer_name.split()[0] if customer_name else "ગ્રાહક",
+        "CUSTOMER_SALUTATION": salute(customer_name),
         "CUSTOMER_MESSAGE": customer_message,
         "ACCOUNT_FACTS": account_facts,
         "PREVIOUS_CONTEXT": previous_context,

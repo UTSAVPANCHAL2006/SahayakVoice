@@ -1,10 +1,10 @@
 #!/bin/bash
-# Sahayak Voice V2 — Start both Backend (Port 8001) and Frontend (Port 3000)
+# Sahayak Voice — Start both Backend (Port 8001) and Frontend (Port 3000)
 
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
 
 echo "=================================================="
-echo "🚀 Starting Sahayak Voice V2"
+echo "🚀 Starting Sahayak Voice"
 echo "=================================================="
 
 # 1. Start Backend on port 8001
@@ -20,7 +20,7 @@ FRONTEND_PID=$!
 # Handle graceful shutdown on Ctrl+C
 cleanup() {
     echo ""
-    echo "🛑 Shutting down V2 servers..."
+    echo "🛑 Shutting down servers..."
     kill $BACKEND_PID $FRONTEND_PID 2>/dev/null
     exit 0
 }

@@ -1,5 +1,5 @@
 """
-Handoff and Manager Node for Sahayak Voice V2.
+Handoff and Manager Node for Sahayak Voice.
 Controls human escalation to Senior Relationship Manager (Vikram Mehta / Ratan voice).
 CRITICAL RULES:
 1. Manager speaks FIRST automatically upon connection — customer does NOT need to say 'hello'.
@@ -10,10 +10,13 @@ CRITICAL RULES:
 
 from __future__ import annotations
 
+from app.agent.names import salute
+
 import json
 from typing import Any
 from app.agent.grounding import groundedReplyForQuestion
 from app.agent.memory import getMemorySummary, updateCallMemory
+from app.agent.nodes.conversation import hasOpenQuestion
 from app.agent.state import CallState
 from app.llm.client import callLlmJson
 from app.prompts.end import buildCallEndReply
@@ -78,10 +81,10 @@ def handleHumanConversation(state: CallState, db: Any = None) -> dict[str, Any]:
     proof = dict(state.get("proof") or {})
 
     # Check for closing signals during manager mode
-    closing_signals = ["આભાર", "સમજાઈ ગયું", "કાંઈ નથી", "થેન્ક્સ", "થેન્ક યુ", "ઓકે", "bye", "શુભ દિવસ"]
-    if any(s in user_text.lower() for s in closing_signals):
+    closing_signals = ["આભાર", "સમજાઈ ગયું", "કાંઈ નથી", "થેન્ક્સ", "થેન્ક યુ", "ઓકે", "bye", "શુભ દિવસ", "thank"]
+    if any(s in user_text.lower() for s in closing_signals) and not hasOpenQuestion(user_text):
         closing_text = (
-            f"તમારી સમસ્યા અંગે મેં જરૂરી વિગત સમજાવી છે {name}ભાઈ. "
+            f"તમારી સમસ્યા અંગે મેં જરૂરી વિગત સમજાવી છે {salute(name)}. "
             f"વધુ મદદની જરૂર હોય તો અમે હંમેશાં ઉપલબ્ધ છીએ. સહાયક બેંકમાં કૉલ કરવા બદલ આભાર, તમારો દિવસ શુભ રહે!"
         )
         return {
@@ -111,7 +114,7 @@ def handleHumanConversation(state: CallState, db: Any = None) -> dict[str, Any]:
 
     if not manager_reply:
         manager_reply = groundedReplyForQuestion(user_text, snap, customer_name) or (
-            f"{name}ભાઈ, તમારા ખાતાના અધિકૃત રેકોર્ડ મુજબ હું તમને વિગત સમજાવું છું. "
+            f"{salute(name)}, તમારા ખાતાના અધિકૃત રેકોર્ડ મુજબ હું તમને વિગત સમજાવું છું. "
             f"તમારો પ્રશ્ન શું છે તે ફરીથી એક વાર કહો."
         )
 

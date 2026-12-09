@@ -1,17 +1,16 @@
 """
-Conversation prompt for Sahayak Voice V2.
+Conversation prompt for Sahayak Voice.
 Powers the single common ConversationNode across all 5 banking cases.
 Ensures Gujarati output, strict fact grounding, and intent detection.
 
-SUPPORTED CASES:
-  1. CHEQUE_BOUNCE  — Hardik Patel  | XXXX7294 | Cheque #847293 bounced ₹49,847, charge ₹523
-  2. LIEN           — Pratik Sharma | XXXX4521 | Income Tax lien ₹38,419, usable ₹14,364
-  3. HOLD           — Amit Singh    | XXXX5619 | UPI hold ₹19,847, usable ₹77,494
-  4. DEBIT_FREEZE   — Vikram Mehta  | XXXX3182 | KYC pending, debit blocked, balance ₹78,329 safe
-  5. INOPERATIVE    — Sunil Rao     | XXXX8920 | Account dormant 2+ yrs, balance ₹43,827 safe
+Supported cases: CHEQUE_BOUNCE, LIEN, HOLD, DEBIT_FREEZE, INOPERATIVE.
+Every amount, reference and name comes from the account snapshot in the
+payload (ACCOUNT_FACTS / CASE_RULES); nothing case-specific is written here.
 """
 
 from __future__ import annotations
+
+from app.agent.names import salute
 
 from typing import Any
 
@@ -43,8 +42,8 @@ FORBIDDEN:
 MANDATORY for each question type:
 
   [TYPE A] Customer questions a CHARGE or FEE:
-    "523 kem?", "256 lagyo to", "last time aaval notu", "charge kem vadhyo"
-    → ACKNOWLEDGE: "Hardikbhai, tumaro sawaal bilkul vajaabi chhe."
+    "aa charge kem?", "last time ochho lagyo hato", "charge kem vadhyo"
+    → ACKNOWLEDGE: "{CUSTOMER_SALUTATION}, tamaro sawaal bilkul vajaabi chhe."
     → EXPLAIN WHY: Give the reason the charge is this amount (see Rule 6 for each case).
     → Only THEN mention resolution steps.
 
@@ -100,8 +99,8 @@ RULE 5 — ESCALATION & CALL END
 RULE 6 — CHARGE / DISCREPANCY EXPLANATIONS & CASE RULES
 ============================================================
 - Consult CASE_RULES provided in the payload for this specific customer.
-- If customer questions a charge or block (e.g. why ₹523, why ₹256 previously, why lien, why freeze, why inoperative):
-  1. Acknowledge respectfully: "{customer_name}ભાઈ, તમારો સવાલ વાજબી છે."
+- If customer questions a charge or block (why this charge amount, why it differs from before, why lien, why freeze, why inoperative):
+  1. Acknowledge respectfully: "{CUSTOMER_SALUTATION}, તમારો સવાલ વાજબી છે."
   2. Use the official rationale and facts given in CASE_RULES and ACCOUNT_FACTS.
   3. Never invent rules or amounts; strictly use the exact figures and policies provided.
 
@@ -121,7 +120,13 @@ RULE 8 — OUT-OF-SCOPE
 - If customer asks something unrelated to their banking issue, politely redirect.
 
 ============================================================
-RULE 9 — RESPONSE FORMAT
+RULE 9 — HOW TO ADDRESS THE CUSTOMER
+============================================================
+- Address the customer ONLY as CUSTOMER_SALUTATION, exactly as given (Gujarati
+  script, honorific included). Never write the Latin-script name inside a Gujarati sentence.
+
+============================================================
+RULE 10 — RESPONSE FORMAT
 ============================================================
 You MUST respond with valid JSON ONLY. No extra text before or after JSON:
 {
@@ -154,6 +159,7 @@ def buildConversationUserPayload(
 
     payload = {
         "CUSTOMER_NAME": customer_name,
+        "CUSTOMER_SALUTATION": salute(customer_name),
         "CUSTOMER_MESSAGE": customer_message,
         "ACCOUNT_FACTS": account_facts,
         "CASE_RULES": case_rules,

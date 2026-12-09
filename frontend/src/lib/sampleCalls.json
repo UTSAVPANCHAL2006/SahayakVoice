@@ -1,0 +1,192 @@
+[
+  {
+    "accountId": "ACC-CHQ-HARDIK",
+    "customerName": "Hardik Patel",
+    "customerNameGu": "હાર્દિક પટેલ",
+    "primaryIssue": "CHEQUE_BOUNCE",
+    "caseLabel": "Cheque Bounce",
+    "maskedAcct": "XXXX7294",
+    "ledgerBalanceInr": 18472,
+    "availableBalanceInr": 18472,
+    "holdAmountInr": 0,
+    "messages": [
+      {
+        "role": "assistant",
+        "content": "નમસ્તે હાર્દિકભાઈ! હું સહાયક બેંકમાંથી બોલું છું. તમારા ચેક રિટર્ન બાબતે અગત્યની માહિતી આપવા માટે ફોન કર્યો છે. શું તમે બે મિનિટ વાત કરી શકશો?",
+        "en": "Hello Hardik! I'm calling from Sahayak Bank about your returned cheque. Can you talk for two minutes?"
+      },
+      {
+        "role": "user",
+        "content": "હા, બોલો",
+        "en": "Yes, go ahead."
+      },
+      {
+        "role": "assistant",
+        "content": "સુરક્ષા ખાતર હાર્દિકભાઈ, કૃપા કરીને તમારા બેંક ખાતાના છેલ્લા ૪ આંકડા જણાવો.",
+        "en": "For your security, Hardik, please tell me the last 4 digits of your bank account."
+      },
+      {
+        "role": "user",
+        "content": "છેલ્લા ચાર આંકડા 7294 છે",
+        "en": "The last four digits are 7294."
+      },
+      {
+        "role": "assistant",
+        "content": "આભાર હાર્દિકભાઈ. તમારી માહિતી ચકાસાઈ ગઈ છે. તમે આપેલો ચેક નંબર 847293, રકમ ₹49,847, જે Rajesh Traders (રાજેશ ટ્રેડર્સ) ના નામે હતો, તે અપૂરતા બેલેન્સના કારણે રિટર્ન થયો છે. આ અંગે તમારે શું જાણવું છે?",
+        "en": "Thank you, Hardik. You're verified. Cheque no. 847293 for ₹49,847, issued to Rajesh Traders, was returned for insufficient balance. What would you like to know about it?"
+      }
+    ]
+  },
+  {
+    "accountId": "ACC-LIEN-PRIYA",
+    "customerName": "Pratik Sharma",
+    "customerNameGu": "પ્રતિક શર્મા",
+    "primaryIssue": "LIEN",
+    "caseLabel": "Lien Marked",
+    "maskedAcct": "XXXX4521",
+    "ledgerBalanceInr": 52783,
+    "availableBalanceInr": 14364,
+    "holdAmountInr": 38419,
+    "messages": [
+      {
+        "role": "assistant",
+        "content": "નમસ્તે પ્રતિકભાઈ! હું સહાયક બેંકમાંથી બોલું છું. તમારા ખાતામાં લિયન બાબતે અગત્યની માહિતી આપવા માટે ફોન કર્યો છે. શું તમે બે મિનિટ વાત કરી શકશો?",
+        "en": "Hello Pratik! I'm calling from Sahayak Bank about a lien on your account. Can you talk for two minutes?"
+      },
+      {
+        "role": "user",
+        "content": "હા, બોલો",
+        "en": "Yes, go ahead."
+      },
+      {
+        "role": "assistant",
+        "content": "સુરક્ષા ખાતર પ્રતિકભાઈ, કૃપા કરીને તમારા બેંક ખાતાના છેલ્લા ૪ આંકડા જણાવો.",
+        "en": "For your security, Pratik, please tell me the last 4 digits of your bank account."
+      },
+      {
+        "role": "user",
+        "content": "છેલ્લા ચાર આંકડા 4521 છે",
+        "en": "The last four digits are 4521."
+      },
+      {
+        "role": "assistant",
+        "content": "આભાર પ્રતિકભાઈ. તમારી માહિતી ચકાસાઈ ગઈ છે. તમારા ખાતામાં ₹38,419 ની રકમ પર આવકવેરા વિભાગના આદેશ મુજબ લિયન (રોક) લાગેલી છે. જોકે તમારું બાકીનું ₹14,364 નું બેલેન્સ તમે સામાન્ય રીતે વાપરી શકો છો. આ બાબતે હું તમને વધુ વિગતો આપું?",
+        "en": "Thank you, Pratik. You're verified. A lien of ₹38,419 has been placed on your account under an Income Tax Department order. You can still use your remaining balance of ₹14,364 as usual. Shall I give you more details?"
+      }
+    ]
+  },
+  {
+    "accountId": "ACC-HOLD-AMIT",
+    "customerName": "Amit Singh",
+    "customerNameGu": "અમિત સિંહ",
+    "primaryIssue": "HOLD",
+    "caseLabel": "UPI / Clearing Hold",
+    "maskedAcct": "XXXX5619",
+    "ledgerBalanceInr": 97341,
+    "availableBalanceInr": 77494,
+    "holdAmountInr": 19847,
+    "messages": [
+      {
+        "role": "assistant",
+        "content": "નમસ્તે અમિતભાઈ! હું સહાયક બેંકમાંથી બોલું છું. તમારા ખાતામાં રકમ હોલ્ડ બાબતે અગત્યની માહિતી આપવા માટે ફોન કર્યો છે. શું તમે બે મિનિટ વાત કરી શકશો?",
+        "en": "Hello Amit! I'm calling from Sahayak Bank about an amount on hold in your account. Can you talk for two minutes?"
+      },
+      {
+        "role": "user",
+        "content": "હા, બોલો",
+        "en": "Yes, go ahead."
+      },
+      {
+        "role": "assistant",
+        "content": "સુરક્ષા ખાતર અમિતભાઈ, કૃપા કરીને તમારા બેંક ખાતાના છેલ્લા ૪ આંકડા જણાવો.",
+        "en": "For your security, Amit, please tell me the last 4 digits of your bank account."
+      },
+      {
+        "role": "user",
+        "content": "છેલ્લા ચાર આંકડા 5619 છે",
+        "en": "The last four digits are 5619."
+      },
+      {
+        "role": "assistant",
+        "content": "આભાર અમિતભાઈ. તમારી માહિતી ચકાસાઈ ગઈ છે. તમારા તાજેતરના UPI સેટલમેન્ટ વ્યવહારની ચકાસણી માટે ₹19,847 ની રકમ કામચલાઉ હોલ્ડ પર છે. તમારું બાકીનું ખાતું સક્રિય છે. આ અંગે હું તમને કેવી રીતે મદદ કરું?",
+        "en": "Thank you, Amit. You're verified. ₹19,847 is on temporary hold while a recent UPI settlement is checked. The rest of your account is active. How can I help you with this?"
+      }
+    ]
+  },
+  {
+    "accountId": "ACC-FREEZE-VIKRAM",
+    "customerName": "Vikram Mehta",
+    "customerNameGu": "વિક્રમ મહેતા",
+    "primaryIssue": "DEBIT_FREEZE",
+    "caseLabel": "Debit Freeze",
+    "maskedAcct": "XXXX3182",
+    "ledgerBalanceInr": 78329,
+    "availableBalanceInr": 0,
+    "holdAmountInr": 0,
+    "messages": [
+      {
+        "role": "assistant",
+        "content": "નમસ્તે વિક્રમભાઈ! હું સહાયક બેંકમાંથી બોલું છું. તમારા ખાતામાં ડેબિટ ફ્રીઝ બાબતે અગત્યની માહિતી આપવા માટે ફોન કર્યો છે. શું તમે બે મિનિટ વાત કરી શકશો?",
+        "en": "Hello Vikram! I'm calling from Sahayak Bank about a debit freeze on your account. Can you talk for two minutes?"
+      },
+      {
+        "role": "user",
+        "content": "હા, બોલો",
+        "en": "Yes, go ahead."
+      },
+      {
+        "role": "assistant",
+        "content": "સુરક્ષા ખાતર વિક્રમભાઈ, કૃપા કરીને તમારા બેંક ખાતાના છેલ્લા ૪ આંકડા જણાવો.",
+        "en": "For your security, Vikram, please tell me the last 4 digits of your bank account."
+      },
+      {
+        "role": "user",
+        "content": "છેલ્લા ચાર આંકડા 3182 છે",
+        "en": "The last four digits are 3182."
+      },
+      {
+        "role": "assistant",
+        "content": "આભાર વિક્રમભાઈ. તમારી માહિતી ચકાસાઈ ગઈ છે. તમારા ખાતામાં સમયસર કેવાયસી (KYC) અપડેટ ન થવાને કારણે હાલ પૂરતું ડેબિટ ફ્રીઝ મૂકાયું છે, જેથી નાણાં ઉપાડ બંધ છે પરંતુ જમા થઈ શકે છે. ખાતું ફરી ચાલુ કરાવવાની રીત હું તમને સમજાવું?",
+        "en": "Thank you, Vikram. You're verified. Your account has a temporary debit freeze because KYC was not updated in time. Withdrawals are blocked, but deposits still work. Shall I explain how to get it running again?"
+      }
+    ]
+  },
+  {
+    "accountId": "ACC-INOP-SUNITA",
+    "customerName": "Sunil Rao",
+    "customerNameGu": "સુનીલ રાવ",
+    "primaryIssue": "INOPERATIVE",
+    "caseLabel": "Inoperative Account",
+    "maskedAcct": "XXXX8920",
+    "ledgerBalanceInr": 43827,
+    "availableBalanceInr": 0,
+    "holdAmountInr": 0,
+    "messages": [
+      {
+        "role": "assistant",
+        "content": "નમસ્તે સુનીલભાઈ! હું સહાયક બેંકમાંથી બોલું છું. તમારા ખાતામાં ઇનઓપરેટિવ સ્થિતિ બાબતે અગત્યની માહિતી આપવા માટે ફોન કર્યો છે. શું તમે બે મિનિટ વાત કરી શકશો?",
+        "en": "Hello Sunil! I'm calling from Sahayak Bank about your account being inoperative. Can you talk for two minutes?"
+      },
+      {
+        "role": "user",
+        "content": "હા, બોલો",
+        "en": "Yes, go ahead."
+      },
+      {
+        "role": "assistant",
+        "content": "સુરક્ષા ખાતર સુનીલભાઈ, કૃપા કરીને તમારા બેંક ખાતાના છેલ્લા ૪ આંકડા જણાવો.",
+        "en": "For your security, Sunil, please tell me the last 4 digits of your bank account."
+      },
+      {
+        "role": "user",
+        "content": "છેલ્લા ચાર આંકડા 8920 છે",
+        "en": "The last four digits are 8920."
+      },
+      {
+        "role": "assistant",
+        "content": "આભાર સુનીલભાઈ. તમારી માહિતી ચકાસાઈ ગઈ છે. છેલ્લા ૨ વર્ષથી કોઈ વ્યવહાર ન થયો હોવાથી તમારું ખાતું ઇનઓપરેટિવ (નિષ્ક્રિય) થયું છે. તમારી રકમ સંપૂર્ણ સલામત છે. ખાતું ફરી સક્રિય કરવા માટે હું તમને પ્રક્રિયા સમજાવું?",
+        "en": "Thank you, Sunil. You're verified. Your account became inoperative because there were no transactions for 2 years. Your money is completely safe. Shall I explain how to reactivate it?"
+      }
+    ]
+  }
+]

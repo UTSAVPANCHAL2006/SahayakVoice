@@ -1,10 +1,12 @@
 """
-Conversation Node for Sahayak Voice V2.
+Conversation Node for Sahayak Voice.
 The single, common conversational intelligence engine for all 5 banking cases.
 Handles arbitrary questions, multi-part inquiries, follow-ups, and objections.
 """
 
 from __future__ import annotations
+
+from app.agent.names import salute
 
 import re
 from typing import Any
@@ -19,7 +21,9 @@ from app.agent.grounding import groundedReplyForQuestion, isChargeDiscrepancyQue
 from app.tools.banking import executeBankingTool
 from app.tools.definitions import BANKING_TOOL_DEFINITIONS
 
-ALLOWED_BANKING_TOOLS = {"getAccountSnapshot", "verifyIdentity", "registerServiceRequest"}
+# Exactly the tools the LLM is offered. (These names used to be camelCase
+# names that matched no tool, so every tool call was silently dropped.)
+ALLOWED_BANKING_TOOLS = {d["function"]["name"] for d in BANKING_TOOL_DEFINITIONS}
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -58,14 +62,35 @@ def needsTools(user_text: str) -> bool:
     )
 
 
+# "Don't want a manager" must not trigger a transfer.
+_NEGATION_PATTERN = re.compile(
+    r"(nahi|nahin|nai|nathi|don'?t|do not|no need|not needed|જરૂર નથી|નથી જોઈ|નહીં|નહિ|ના જોઈએ)"
+)
+
+
 def isManagerRequest(text: str) -> bool:
-    """Detects if customer asks for human manager or supervisor."""
+    """Detects if customer asks for a human manager or supervisor."""
     t = (text or "").lower()
-    gujarati_patterns = ["મેનેજર", "અધિકારી", "માણસ", "સુપરવાઇઝર", "વાત કરાવો", "માણસ સાથે"]
-    if any(p in t for p in gujarati_patterns):
-        return True
-    english_words = ["manager", "human", "supervisor", "officer", "agent", "transfer"]
-    return any(re.search(rf"\b{w}\b", t) for w in english_words)
+    gujarati_patterns = ["મેનેજર", "અધિકારી", "સુપરવાઇઝર", "માણસ સાથે", "સાહેબ સાથે વાત"]
+    # "transfer" is left out on purpose: "money transfer" is a banking question.
+    english_words = ["manager", "human", "supervisor", "officer", "agent"]
+    asked = (
+        any(p in t for p in gujarati_patterns)
+        or any(re.search(rf"\b{w}\b", t) for w in english_words)
+        or bool(re.search(r"\btransfer (my |this |the )?call\b|\bconnect me\b", t))
+    )
+    return asked and not _NEGATION_PATTERN.search(t)
+
+
+# A goodbye word followed by a new question is not the end of the call.
+_OPEN_QUESTION_PATTERN = re.compile(
+    r"(\?|\bbut\b|\bone more\b|\bquestion\b|\bwhy\b|\bhow\b|\bwhat\b|\bwhen\b|"
+    r"પણ|સવાલ|પ્રશ્ન|કેમ|શું|ક્યારે|કેટલ|કેવી|કેવ|kem|shu|ketla|kyare|pan\b)"
+)
+
+
+def hasOpenQuestion(text: str) -> bool:
+    return bool(_OPEN_QUESTION_PATTERN.search((text or "").lower()))
 
 
 def isCallEndSignal(text: str) -> bool:
@@ -78,6 +103,8 @@ def isCallEndSignal(text: str) -> bool:
     }
     if t in exact_ends:
         return True
+    if hasOpenQuestion(t):
+        return False
     signals = [
         "આભાર", "સમજાઈ ગયું", "કાંઈ નથી", "થેન્ક્સ", "થેન્ક યુ", "બસ એટલું જ", "કંઈ નહિ", "વાંધો નથી", "વાંધો નહિ",
         "thanks", "thank you", "bye", "samjai gayu", "kain nathi", "all good", "no more", "vandho nai", "vandho nahi",
@@ -109,41 +136,41 @@ def fallbackConversationalReply(
 
     # Question about available balance or amounts
     if any(k in t for k in ("બેલેન્સ", "રૂપિયા", "કેટલા", "balance", "amount", "ketla", "paise")):
-        return f"{name}ભાઈ, તમારા ખાતાનું કુલ લેજર બેલેન્સ ₹{ledger:,} છે અને તમે વાપરી શકો તેવું ઉપલબ્ધ બેલેન્સ ₹{avail:,} છે.{scam_clarification}"
+        return f"{salute(name)}, તમારા ખાતાનું કુલ લેજર બેલેન્સ ₹{ledger:,} છે અને તમે વાપરી શકો તેવું ઉપલબ્ધ બેલેન્સ ₹{avail:,} છે.{scam_clarification}"
 
     # Case-specific reason queries
     if "CHEQUE" in issue:
         cheque = snapshot.get("cheque") or {}
-        chq_no = cheque.get("chequeNumber", "847293")
-        amt = cheque.get("amountInr", 49847)
-        chg = cheque.get("chargesInr", 523)
+        chq_no = cheque.get("chequeNumber", "")
+        amt = cheque.get("amountInr") or 0
+        chg = cheque.get("chargesInr") or 0
         t = (user_text or "").lower()
         # Handle WHY charge is different / discrepancy question
         if isChargeDiscrepancyQuestion(user_text) or any(k in t for k in ("kem", "kyu", "why", "કેમ", "reason", "karano")):
             return (
-                f"{name}ભાઈ, તમારો સવાલ બિલકુલ વાજાબી છે. RBI ની જૂની ગાઇડલાઇન મુજબ છોટી રકમના ચેક માટે ચાર્જ ઓછો હતો. "
+                f"{salute(name)}, તમારો સવાલ બિલકુલ વાજાબી છે. RBI ની જૂની ગાઇડલાઇન મુજબ છોટી રકમના ચેક માટે ચાર્જ ઓછો હતો. "
                 f"હવે ₹{amt:,} જેવી મોટી રકમના ચેક બાઉન્સ માટે RBIએ ચાર્જ ₹{chg:,} નક્કી કર્યો છે. "
                 f"જો ચેક ફરી બાઉન્સ થાય તો ચાર્જ વધુ હોઈ શકે. અત્યારે ₹{chg:,} ચાર્જ અને ₹{amt:,} જમા કરાવીને પેમેન્ટ હલ કરવું સારું રહેશે.{scam_clarification}"
             )
         return (
-            f"{name}ભાઈ, તમે આપેલો ચેક નંબર {chq_no}, રકમ ₹{amt:,}, ખાતામાં અપૂરતા બેલેન્સના લીધે રિટર્ન થયો છે. "
+            f"{salute(name)}, તમે આપેલો ચેક નંબર {chq_no}, રકમ ₹{amt:,}, ખાતામાં અપૂરતા બેલેન્સના લીધે રિટર્ન થયો છે. "
             f"તેનો ચાર્જ ₹{chg:,} લાગ્યો છે. તમે ખાતામાં જરૂરી રકમ જમા કરીને ચૂકવણી કરી શકો છો.{scam_clarification}"
         )
 
     if "LIEN" in issue:
         lien = snapshot.get("lienDetails") or {}
-        amt = lien.get("lienAmount", 38419)
-        ref = lien.get("referenceNumber", "IT-ATTACH-2026-8891")
+        amt = lien.get("lienAmount") or snapshot.get("holdAmountInr") or 0
+        ref = lien.get("referenceNumber", "")
         return (
-            f"{name}ભાઈ, આવકવેરા વિભાગના નોટિસ સંદર્ભ {ref} મુજબ ₹{amt:,} ની રકમ પર લિયન લાગેલી છે. "
+            f"{salute(name)}, આવકવેરા વિભાગના નોટિસ સંદર્ભ {ref} મુજબ ₹{amt:,} ની રકમ પર લિયન લાગેલી છે. "
             f"પરંતુ તમારા બાકીના ₹{avail:,} સંપૂર્ણ વાપરી શકાય તેવા છે.{scam_clarification}"
         )
 
     if "HOLD" in issue:
         hold_dt = snapshot.get("holdDetails") or {}
-        ref = hold_dt.get("referenceNumber", "UPI-HOLD-2026-3021")
+        ref = hold_dt.get("referenceNumber", "")
         return (
-            f"{name}ભાઈ, સંદર્ભ {ref} હેઠળના UPI સેટલમેન્ટ વ્યવહારની સુરક્ષા ચકાસણી માટે ₹{hold:,} ની રકમ હોલ્ડમાં છે. "
+            f"{salute(name)}, સંદર્ભ {ref} હેઠળના UPI સેટલમેન્ટ વ્યવહારની સુરક્ષા ચકાસણી માટે ₹{hold:,} ની રકમ હોલ્ડમાં છે. "
             f"સામાન્ય રીતે ૨ કાર્યકારી દિવસમાં આ રકમ ક્લિયર થઈ જશે.{scam_clarification}"
         )
 
@@ -151,17 +178,17 @@ def fallbackConversationalReply(
         freeze_dt = snapshot.get("freezeDetails") or {}
         docs = freeze_dt.get("requiredDocuments", "Aadhaar Card, PAN Card")
         return (
-            f"{name}ભાઈ, કેવાયસી (KYC) રી-વેરિફિકેશન બાકી હોવાથી ડેબિટ ફ્રીઝ છે. "
+            f"{salute(name)}, કેવાયસી (KYC) રી-વેરિફિકેશન બાકી હોવાથી ડેબિટ ફ્રીઝ છે. "
             f"તમે {docs} સાથે નજીકની બ્રાન્ચમાં જઈને તરત અનફ્રીઝ કરાવી શકો છો.{scam_clarification}"
         )
 
     if "INOPERATIVE" in issue:
         return (
-            f"{name}ભાઈ, ૨ વર્ષથી ખાતામાં વ્યવહાર ન થવાથી આ ખાતું નિષ્ક્રિય થયું છે. "
+            f"{salute(name)}, ૨ વર્ષથી ખાતામાં વ્યવહાર ન થવાથી આ ખાતું નિષ્ક્રિય થયું છે. "
             f"હોમ બ્રાન્ચમાં કેવાયસી ફોર્મ જમા કરાવવાથી ખાતું વિનામૂલ્યે ફરી સક્રિય થઈ જશે.{scam_clarification}"
         )
 
-    return f"{name}ભાઈ, તમારા ખાતા બાબતે હું બીજી કઈ વિગત સમજાવું?{scam_clarification}"
+    return f"{salute(name)}, તમારા ખાતા બાબતે હું બીજી કઈ વિગત સમજાવું?{scam_clarification}"
 
 
 def prepareConversationContext(state: CallState) -> tuple[dict[str, Any], dict[str, Any], str, dict[str, Any], str]:
@@ -209,22 +236,34 @@ def executeLlmReasoning(
         tools=tools_for_this_turn,
     )
 
-    agent_reply = ""
-    wants_manager = False
-    wants_end = False
+    if not isinstance(llm_result, dict):
+        llm_result = {}
 
-    if llm_result and isinstance(llm_result, dict):
-        agent_reply = (llm_result.get("reply") or "").strip()
-        wants_manager = bool(llm_result.get("wants_manager"))
-        wants_end = bool(llm_result.get("wants_end"))
+    tool_results: dict[str, Any] = {}
+    for tc in llm_result.get("tools_to_call", []):
+        t_name = str(tc.get("name") or "").strip()
+        if t_name not in ALLOWED_BANKING_TOOLS:
+            continue
+        t_args = tc.get("arguments") or {}
+        t_res = executeBankingTool(t_name, t_args, snap)
+        tool_results[t_name] = t_res
+        proof[f"tool_{t_name}"] = t_res
+        if isinstance(t_res, dict) and t_res.get("caseRef"):
+            proof["caseRef"] = t_res["caseRef"]
 
-        for tc in llm_result.get("tools_to_call", []):
-            t_name = str(tc.get("name") or "").strip()
-            if t_name in ALLOWED_BANKING_TOOLS:
-                t_args = tc.get("arguments", {})
-                t_res = executeBankingTool(t_name, t_args, snap)
-                proof[f"tool_{t_name}"] = t_res
+    # A tool-calling response usually has no spoken reply yet: give the model
+    # the tool results and ask again (without tools) for the reply.
+    if tool_results and not (llm_result.get("reply") or "").strip():
+        follow_up = callLlmJson(
+            system_prompt=CONVERSATION_SYSTEM_PROMPT,
+            user_payload={**payload, "TOOL_RESULTS": tool_results},
+        )
+        if isinstance(follow_up, dict) and follow_up:
+            llm_result = {**llm_result, **follow_up}
 
+    agent_reply = (llm_result.get("reply") or "").strip()
+    wants_manager = bool(llm_result.get("wants_manager"))
+    wants_end = bool(llm_result.get("wants_end"))
     return agent_reply, wants_manager, wants_end, proof
 
 
@@ -262,7 +301,7 @@ def resolveAgentReply(
         return raw_reply
 
     if wants_manager:
-        return f"બરાબર {sal}ભાઈ, હું તમને અમારા સિનિયર મેનેજર સાથે જોડું છું. કૃપા કરીને લાઇન પર રહેજો."
+        return f"બરાબર {salute(sal)}, હું તમને અમારા સિનિયર મેનેજર સાથે જોડું છું. કૃપા કરીને લાઇન પર રહેજો."
 
     if wants_end:
         return buildCallEndReply(customer_name)

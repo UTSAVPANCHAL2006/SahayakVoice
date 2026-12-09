@@ -1,5 +1,5 @@
 """
-Langfuse Observability Tracing for Sahayak Voice V2.
+Langfuse Observability Tracing for Sahayak Voice.
 Captures end-to-end voice latency milestones (STT, LLM TTFT, TTS TTFA),
 token economics, state transitions, and user session telemetry.
 """

@@ -1,5 +1,5 @@
 """
-Conversation memory tracker for Sahayak Voice V2.
+Conversation memory tracker for Sahayak Voice.
 Records customer questions, key concerns, and agent answers.
 """
 
@@ -12,7 +12,7 @@ def detectResolvedTopics(user_text: str, agent_reply: str) -> list[str]:
     """Infers banking topics that were addressed/resolved in this turn."""
     topics = []
     t = f"{user_text} {agent_reply}".lower()
-    if any(k in t for k in ("charge", "ચાર્જ", "penalty", "523", "256", "fee")):
+    if any(k in t for k in ("charge", "ચાર્જ", "penalty", "fee", "ફી")):
         topics.append("charge_explained")
     if any(k in t for k in ("balance", "બેલેન્સ", "લેજર", "ઉપલબ્ધ", "available", "ledger", "વાપરી")):
         topics.append("balance_clarified")

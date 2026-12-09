@@ -1,5 +1,5 @@
 """
-End Node for Sahayak Voice V2.
+End Node for Sahayak Voice.
 Terminates the call cleanly and deterministically.
 Always uses the warm Gujarati closing from buildCallEndReply —
 never re-uses the last LLM reply as the goodbye message.

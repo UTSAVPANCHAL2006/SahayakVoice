@@ -1,5 +1,5 @@
 """
-Configuration for Sahayak Voice V2.
+Configuration for Sahayak Voice.
 Loads settings from environment variables or .env file.
 """
 
@@ -16,10 +16,9 @@ class Settings(BaseSettings):
     )
 
     port: int = Field(default=8001, validation_alias="PORT")
-    databaseUrl: str = Field(
-        default="postgresql+psycopg://localhost:5432/sahayak",
-        validation_alias="DATABASE_URL",
-    )
+    # Some macOS networks stall ~9 s on a broken IPv6 route before falling back
+    # to IPv4. On by default for local demos; set FORCE_IPV4=0 on servers.
+    forceIpv4: bool = Field(default=True, validation_alias="FORCE_IPV4")
     openaiApiKey: str = Field(default="", validation_alias="OPENAI_API_KEY")
     openaiModel: str = Field(default="gpt-4o-mini", validation_alias="OPENAI_MODEL")
 
@@ -31,7 +30,13 @@ class Settings(BaseSettings):
     agentGender: str = Field(default="female", validation_alias="AGENT_GENDER")
     enableTts: bool = Field(default=True, validation_alias="ENABLE_TTS")
     demoOtp: str = Field(default="1234", validation_alias="DEMO_OTP")
+    # When set, supervisor endpoints (which reveal the verification answer)
+    # require the header X-Supervisor-Token. Leave empty only for local demos.
+    supervisorToken: str = Field(default="", validation_alias="SUPERVISOR_TOKEN")
     sarvamPace: float = Field(default=1.30, validation_alias="SARVAM_PACE")
+    # 22050 Hz sounds clear in a browser and costs the same synthesis time as
+    # 8000 Hz (measured: tests/results). Use 8000 for a telephone line.
+    sarvamSampleRate: int = Field(default=22050, validation_alias="SARVAM_SAMPLE_RATE")
 
     # Langfuse Observability
     langfusePublicKey: str = Field(

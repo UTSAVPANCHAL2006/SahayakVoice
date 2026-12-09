@@ -1,5 +1,5 @@
 """
-Dynamic Case Rules for Sahayak Voice V2.
+Dynamic Case Rules for Sahayak Voice.
 Generates structured banking explanation guidelines and resolution steps
 per case using live snapshot values, avoiding hardcoded amounts in prompts.
 """
@@ -21,16 +21,22 @@ def getCaseRules(snapshot: dict[str, Any], customer_name: str = "") -> str:
 
     if "CHEQUE" in issue:
         cheque = snapshot.get("cheque") or snapshot.get("extra") or {}
-        chq_num = cheque.get("chequeNumber", "847293")
-        amt = int(cheque.get("amountInr", 49847))
-        chg = int(cheque.get("chargesInr", 523))
-        payee = cheque.get("payeeName", "Rajesh Traders")
+        chq_num = cheque.get("chequeNumber", "")
+        amt = int(cheque.get("amountInr") or 0)
+        chg = int(cheque.get("chargesInr") or 0)
+        payee = cheque.get("payeeName") or "the payee"
+        slab = int(cheque.get("chargeSlabThresholdInr") or 0)
+        lower = int(cheque.get("lowerSlabChargeInr") or 0)
+        slab_line = (
+            f"cheques above ₹{slab:,} carry a return charge of ₹{chg:,}; below that the charge is ₹{lower:,}. "
+            if slab and lower else f"the bank's return charge for this cheque is ₹{chg:,}. "
+        )
         return (
             f"CASE SPECIFIC KNOWLEDGE [CHEQUE BOUNCE]:\n"
             f"- Cheque #{chq_num} for ₹{amt:,} payable to {payee} bounced due to insufficient funds.\n"
             f"- Charge applied: ₹{chg:,}.\n"
             f"- WHY IS THE CHARGE ₹{chg:,}? Explain politely: Under RBI 2022 revised cheque return guidelines, "
-            f"cheques exceeding ₹25,000 incur a standard return charge of ₹{chg:,}. For lower amounts, the charge was lower (₹256 or ₹350). "
+            f"{slab_line}"
             f"In repeat bounce instances, regulations allow banks to levy standard penalty.\n"
             f"- RESOLUTION STEPS: Advise {name}bhai to immediately deposit ₹{amt:,} (cheque amount) + ₹{chg:,} (charge) "
             f"into their account, and contact {payee} to re-present the cheque or settle via NEFT/UPI."
@@ -38,8 +44,8 @@ def getCaseRules(snapshot: dict[str, Any], customer_name: str = "") -> str:
 
     if "LIEN" in issue:
         lien = snapshot.get("lienDetails") or snapshot.get("extra") or {}
-        ref = lien.get("referenceNumber") or "IT-ATTACH-2026-8891"
-        amt = int(lien.get("lienAmount") or snapshot.get("holdAmountInr") or 38419)
+        ref = lien.get("referenceNumber") or "on file"
+        amt = int(lien.get("lienAmount") or snapshot.get("holdAmountInr") or 0)
         authority = lien.get("authority") or "Income Tax Department (આવકવેરા વિભાગ)"
         return (
             f"CASE SPECIFIC KNOWLEDGE [STATUTORY LIEN]:\n"
@@ -54,8 +60,8 @@ def getCaseRules(snapshot: dict[str, Any], customer_name: str = "") -> str:
 
     if "HOLD" in issue:
         hold_dt = snapshot.get("holdDetails") or snapshot.get("extra") or {}
-        ref = hold_dt.get("referenceNumber") or "UPI-HOLD-2026-3021"
-        hold_amt = int(snapshot.get("holdAmountInr") or 19847)
+        ref = hold_dt.get("referenceNumber") or "on file"
+        hold_amt = int(snapshot.get("holdAmountInr") or 0)
         return (
             f"CASE SPECIFIC KNOWLEDGE [UPI / CLEARING HOLD]:\n"
             f"- A temporary hold of ₹{hold_amt:,} is placed under reference {ref} for UPI merchant dispute / clearing reconciliation.\n"

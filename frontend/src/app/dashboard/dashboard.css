@@ -981,3 +981,128 @@
   border: 1px solid var(--border);
   color: var(--text-secondary);
 }
+
+/* ==========================================================================
+   Refresh layer — Sahayak design language (canvas, cards, pills).
+   Kept at the end so it wins over the base rules above.
+   ========================================================================== */
+.ops-page { background: var(--canvas); height: 100vh; }
+
+.ops-header-strip { background: transparent; border-bottom: 1px solid var(--line); padding: 0 28px; }
+.ops-header-strip__inner { height: 72px; }
+.ops-breadcrumb { font-family: var(--font-sans); font-size: 12.5px; }
+.ops-page__title { font-size: 22px !important; font-weight: 600 !important; letter-spacing: -0.03em; }
+
+.ops-kpi-row {
+  display: flex; gap: 0; padding: 4px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-pill);
+}
+.ops-kpi-cell {
+  display: flex; align-items: baseline; gap: 6px; padding: 6px 14px !important;
+  border: 0 !important; border-left: 1px solid var(--line) !important; background: transparent !important;
+}
+.ops-kpi-cell:first-child { border-left: 0 !important; }
+.ops-kpi-cell__val { font-family: var(--font-sans) !important; font-size: 15px !important; font-weight: 600 !important; }
+.ops-kpi-cell__label { font-family: var(--font-sans) !important; text-transform: none !important; letter-spacing: 0 !important; font-size: 12.5px !important; color: var(--text-muted) !important; }
+.ops-kpi-cell__val--green { color: var(--ok) !important; }
+.ops-kpi-cell__val--amber { color: var(--accent) !important; }
+.ops-kpi-cell__val--blue { color: var(--ink) !important; font-size: 13px !important; }
+
+.ops-body { background: transparent; gap: 16px; padding: 16px 28px 28px; grid-template-columns: minmax(0, 1fr) 360px; }
+.ops-main-col, .ops-side-col {
+  background: var(--surface); border: 1px solid var(--line) !important;
+  border-radius: 18px; box-shadow: var(--shadow-card); overflow: hidden auto;
+}
+
+.ops-toolbar-bar { background: transparent; border-bottom: 1px solid var(--line); padding: 12px 16px; flex-wrap: wrap; }
+.ops-search input { border-radius: 999px !important; height: 34px !important; background: var(--bg-subtle) !important; }
+.ops-filters { background: var(--bg-inset) !important; border-radius: 999px !important; padding: 3px !important; border: 0 !important; gap: 2px; }
+.ops-filter {
+  border-radius: 999px !important; border: 0 !important; height: 28px; padding: 0 12px !important;
+  font-family: var(--font-sans) !important; font-size: 12.5px !important; color: var(--text-muted) !important; background: transparent !important;
+}
+.ops-filter:hover { color: var(--ink) !important; }
+.ops-filter--on { background: var(--surface) !important; color: var(--ink) !important; box-shadow: var(--shadow-pill) !important; }
+.ops-filter__n { font-family: var(--font-mono) !important; color: var(--text-dim) !important; }
+
+.queue-table__head {
+  background: transparent; font-family: var(--font-sans); text-transform: none; letter-spacing: 0;
+  font-size: 12px; font-weight: 500; color: var(--text-dim); padding: 10px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.queue-row { background: transparent; border-left: 0; border-bottom: 1px solid var(--border-subtle); }
+.queue-row:hover { background: var(--bg-subtle); }
+.queue-row--selected { background: var(--accent-soft) !important; box-shadow: inset 3px 0 0 var(--accent); }
+.queue-row__cells { padding: 14px 20px; }
+
+.q-avatar {
+  border-radius: 10px !important; background: var(--dark) !important; color: #fff !important;
+  border: 0 !important; font-family: var(--font-sans) !important; font-weight: 600 !important;
+}
+.queue-row--selected .q-avatar { background: var(--sunrise) !important; }
+.q-name { font-size: 14.5px !important; font-weight: 600 !important; letter-spacing: -0.01em; }
+.q-badge { border-radius: 999px !important; font-family: var(--font-sans) !important; background: var(--surface) !important; }
+.q-acct-chip, .q-lang-chip { font-size: 12px !important; }
+
+.q-call-btn {
+  border-radius: 999px !important; height: 32px !important; padding: 0 14px !important; border: 0 !important;
+  color: #fff !important; background: var(--ink) !important;
+  box-shadow: 0 1px 2px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.12) !important;
+  font-family: var(--font-sans) !important; font-size: 13px !important; font-weight: 500 !important;
+}
+.queue-row--selected .q-call-btn, .q-call-btn:hover {
+  background: var(--sunrise) !important;
+}
+
+.ops-dossier { background: transparent; padding: 18px; gap: 18px; }
+.dossier-eyebrow, .dossier-section__label, .dossier-launch__label {
+  font-family: var(--font-sans) !important; text-transform: none !important; letter-spacing: 0 !important;
+  font-size: 12.5px !important; font-weight: 500 !important; color: var(--text-muted) !important;
+}
+.dossier-avatar {
+  border-radius: 12px !important; background: var(--sunrise) !important;
+  color: #fff !important; border: 0 !important; font-family: var(--font-sans) !important;
+}
+.dossier-name { font-size: 18px !important; font-weight: 600 !important; letter-spacing: -0.02em; }
+.ledger-card, .dossier-why-card, .dossier-rule-card, .dossier-lang {
+  border-radius: 14px !important; border: 1px solid var(--line) !important; background: var(--bg-subtle) !important; box-shadow: none !important;
+}
+.ledger-card__title { font-family: var(--font-sans) !important; text-transform: none !important; letter-spacing: 0 !important; }
+.ledger-card__val { font-size: 20px !important; letter-spacing: -0.02em; }
+.ledger-card__val--amber { color: var(--accent) !important; }
+.dossier-why-card { font-size: 13.5px !important; line-height: 1.6 !important; color: var(--ink-2) !important; }
+.dossier-rule-card { background: var(--dark) !important; border-color: #1c1c20 !important; color: #ececef; }
+.dossier-rule-card__title { color: #fff !important; }
+.dossier-rule-card__desc { color: var(--dark-muted) !important; }
+.dossier-rule-card__icon { color: var(--accent) !important; background: var(--dark-2) !important; border-color: var(--dark-line) !important; }
+
+.dossier-launch { border-top: 1px solid var(--border-subtle) !important; background: transparent !important; padding-top: 16px !important; }
+.dossier-launch__btn--primary {
+  height: 44px !important; border-radius: 999px !important; border: 0 !important; color: #fff !important;
+  background: var(--sunrise) !important;
+  box-shadow: 0 1px 2px rgba(194,65,12,.35), inset 0 1px 0 rgba(255,255,255,.25), inset 0 -1px 0 rgba(0,0,0,.12) !important;
+  font-size: 14.5px !important; font-weight: 500 !important;
+}
+.dossier-launch__btn--primary:hover:not(:disabled) { background: var(--sunrise-hover) !important; }
+
+.ops-page__offline, .alert-error {
+  margin: 12px 28px 0; padding: 10px 14px; border-radius: 12px;
+  background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger-text); font-size: 13px;
+}
+
+@media (max-width: 1100px) {
+  .ops-body { grid-template-columns: 1fr; overflow-y: auto; }
+  .ops-main-col, .ops-side-col { overflow: visible; }
+  .queue-table__head, .queue-row__cells { grid-template-columns: 1fr auto auto !important; gap: 12px; }
+  .ops-kpi-row { display: none; }
+}
+.ops-search { flex: 1 1 200px; min-width: 180px; max-width: 280px; }
+.ops-search input { width: 100% !important; }
+.ops-filters { flex-wrap: wrap; }
+
+
+/* ─── Light theme: verification rule card ──────────────────────────────── */
+.dossier-rule-card { background: linear-gradient(100deg, #fff4e8 0%, #ffedf0 100%) !important; border-color: #ffdcc6 !important; color: var(--ink); }
+.dossier-rule-card__title { color: var(--ink) !important; }
+.dossier-rule-card__desc { color: var(--text-muted) !important; }
+.dossier-rule-card__icon { color: #f4512c !important; background: #fff !important; border-color: #ffdcc6 !important; }

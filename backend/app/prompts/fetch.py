@@ -1,5 +1,5 @@
 """
-Fetch prompts and context builders for Sahayak Voice V2.
+Fetch prompts and context builders for Sahayak Voice.
 Formats authorized account facts for injection into LLM prompts.
 """
 

@@ -1,5 +1,5 @@
 """
-LLM Client for Sahayak Voice V2.
+LLM Client for Sahayak Voice.
 Uses OpenAI gpt-4o-mini with streaming JSON mode and tool calling.
 Includes automatic IPv4 socket resolution (bypasses macOS 9s IPv6 blackhole on Indian ISPs).
 All callers use the same callLlmJson / callLlmText interface.
@@ -7,7 +7,9 @@ All callers use the same callLlmJson / callLlmText interface.
 
 from __future__ import annotations
 
+import contextvars
 import json
+import logging
 import re
 import socket
 import time
@@ -15,8 +17,8 @@ from typing import Any, Callable
 from app.config import settings
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Network Optimization: Force IPv4 resolution on macOS
-# Prevents ~9-second TCP hang where macOS waits for broken IPv6 before IPv4 fallback
+# Optional: force IPv4 resolution (FORCE_IPV4). Prevents a ~9 s TCP hang on
+# networks where a broken IPv6 route is tried before IPv4.
 # ──────────────────────────────────────────────────────────────────────────────
 _orig_getaddrinfo = socket.getaddrinfo
 
@@ -25,7 +27,8 @@ def _getaddrinfo_ipv4(host: Any, port: Any, family: int = 0, type: int = 0, prot
     return _orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
 
 
-socket.getaddrinfo = _getaddrinfo_ipv4
+if settings.forceIpv4:
+    socket.getaddrinfo = _getaddrinfo_ipv4
 
 try:
     from openai import OpenAI
@@ -38,6 +41,106 @@ except ImportError:
 # ──────────────────────────────────────────────────────────────────────────────
 
 _openai_client = None
+log = logging.getLogger("sahayak.llm")
+
+# The voice session installs a sentence sink for the duration of one turn.
+# Every tool-free JSON call made during that turn then streams the sentences of
+# its "reply" field to the sink the moment each one is complete, so speech
+# synthesis starts while the model is still writing the rest of the answer.
+sentenceSink: contextvars.ContextVar[Callable[[str], None] | None] = contextvars.ContextVar(
+    "sentenceSink", default=None
+)
+
+_SENTENCE_END = ".!?।"
+
+
+class ReplySentenceStreamer:
+    """
+    Incrementally decodes the JSON string value of "reply" from a streamed JSON
+    object and emits each complete sentence exactly once.
+
+    A sentence ends at . ! ? or । followed by whitespace (so ₹1.5 or 2.0 never
+    split), or at the closing quote of the string. The very first piece may
+    also end at a comma, so the first audio clip is short and starts sooner.
+    """
+
+    _KEY = re.compile(r'"reply"\s*:\s*"')
+
+    def __init__(self, emit: Callable[[str], None]) -> None:
+        self.emit = emit
+        self.raw = ""
+        self.start: int | None = None  # index in raw just after the opening quote
+        self.pos = 0                   # next raw index to decode
+        self.decoded = ""
+        self.emitted_upto = 0          # index into decoded already emitted
+        self.closed = False
+        self.emitted: list[str] = []
+
+    def feed(self, chunk: str) -> None:
+        if self.closed:
+            return
+        self.raw += chunk
+        if self.start is None:
+            m = self._KEY.search(self.raw)
+            if not m:
+                return
+            self.start = self.pos = m.end()
+        self._decode()
+        self._flush(final=self.closed)
+
+    def _decode(self) -> None:
+        raw, i = self.raw, self.pos
+        out: list[str] = []
+        while i < len(raw):
+            ch = raw[i]
+            if ch == '"':
+                self.closed = True
+                i += 1
+                break
+            if ch == "\\":
+                if i + 1 >= len(raw):
+                    break  # wait for the rest of the escape
+                nxt = raw[i + 1]
+                if nxt == "u":
+                    if i + 6 > len(raw):
+                        break
+                    try:
+                        out.append(chr(int(raw[i + 2:i + 6], 16)))
+                    except ValueError:
+                        pass
+                    i += 6
+                    continue
+                out.append({"n": " ", "t": " ", "r": " "}.get(nxt, nxt))
+                i += 2
+                continue
+            out.append(ch)
+            i += 1
+        self.pos = i
+        self.decoded += "".join(out)
+
+    def _flush(self, final: bool) -> None:
+        text = self.decoded
+        cut = self.emitted_upto
+        for idx in range(self.emitted_upto, len(text)):
+            boundary = text[idx] in _SENTENCE_END or (not self.emitted and text[idx] == ",")
+            if boundary and idx + 1 < len(text) and text[idx + 1].isspace():
+                piece = text[cut:idx + 1].strip()
+                # Very short fragments ("જી.") ride along with the next sentence.
+                min_len = 12 if text[idx] == "," else 15
+                if len(piece) >= min_len:
+                    self._send(piece)
+                    cut = idx + 1
+        if final and text[cut:].strip():
+            self._send(text[cut:].strip())
+            cut = len(text)
+        self.emitted_upto = cut
+
+    def _send(self, sentence: str) -> None:
+        self.emitted.append(sentence)
+        try:
+            self.emit(sentence)
+        except Exception:
+            log.exception("sentence sink failed")
 
 
 def _getOpenAiClient() -> Any:
@@ -103,9 +206,9 @@ def callLlmJson(
         tools_dict: dict[int, dict[str, str]] = {}
         ttft_ms: float | None = None
 
-        # Sentence streaming tracking
-        stream_buffer = ""
-        emitted_sentences: set[str] = set()
+        # Sentence streaming: only for tool-free calls, whose reply is final.
+        sink = on_sentence or (sentenceSink.get() if not tools else None)
+        streamer = ReplySentenceStreamer(sink) if sink else None
 
         for chunk in stream:
             if not chunk.choices:
@@ -116,19 +219,8 @@ def callLlmJson(
                 if ttft_ms is None:
                     ttft_ms = (time.perf_counter() - t_start) * 1000
                 content_parts.append(delta.content)
-                stream_buffer += delta.content
-
-                # If callback requested, detect sentence boundary in "reply"
-                if on_sentence and '"reply"' in stream_buffer:
-                    match = re.search(r'\"reply\"\s*:\s*\"([^\"\n]+?[.!?।])', stream_buffer)
-                    if match:
-                        sentence = match.group(1).strip()
-                        if sentence and sentence not in emitted_sentences:
-                            emitted_sentences.add(sentence)
-                            try:
-                                on_sentence(sentence)
-                            except Exception:
-                                pass
+                if streamer:
+                    streamer.feed(delta.content)
 
             if delta.tool_calls:
                 for tc in delta.tool_calls:
@@ -183,7 +275,9 @@ def callLlmJson(
         )
         return parsed
 
-    except Exception:
+    except Exception as exc:
+        # Callers fall back to grounded deterministic replies on {}.
+        log.warning("LLM JSON call failed: %s", exc)
         return {}
 
 
@@ -217,7 +311,8 @@ def callLlmText(
             if chunk.choices and chunk.choices[0].delta.content:
                 parts.append(chunk.choices[0].delta.content)
         return "".join(parts).strip()
-    except Exception:
+    except Exception as exc:
+        log.warning("LLM text call failed: %s", exc)
         return ""
 
 

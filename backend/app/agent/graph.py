@@ -1,5 +1,5 @@
 """
-LangGraph StateGraph for Sahayak Voice V2.
+LangGraph StateGraph for Sahayak Voice.
 A clean, beginner-friendly state machine powering all 5 banking cases.
 
 HOW TO READ THIS GRAPH:

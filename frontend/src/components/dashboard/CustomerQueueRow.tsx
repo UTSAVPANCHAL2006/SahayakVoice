@@ -68,7 +68,7 @@ export function CustomerQueueRow({ scenario: s, busy, selected, onSelect, onCall
             <div className="q-meta">
               <span className="q-acct-chip">{masked}</span>
               <span className="q-dot-sep">/</span>
-              <span className="q-lang-chip">Gujarati (ગુજરાતી)</span>
+              <span className="q-lang-chip">Gujarati</span>
               {supervisorOn && sup.expectedLast4 && (
                 <>
                   <span className="q-dot-sep">/</span>

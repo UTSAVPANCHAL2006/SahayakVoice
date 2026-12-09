@@ -25,6 +25,11 @@ import time
 import statistics
 from pathlib import Path
 
+import pytest
+
+# Needs `pip install deepeval` and an OpenAI key (the judge model).
+pytest.importorskip("deepeval")
+
 # Add backend to path
 backend_path = str(Path(__file__).resolve().parent.parent / "backend")
 if backend_path not in sys.path:

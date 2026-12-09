@@ -37,7 +37,7 @@ export function maskAccountDisplay(masked?: string, last4?: string): string {
 }
 
 export function langLabel(code?: string): string {
-  return "Gujarati (ગુજરાતી)";
+  return "Gujarati";
 }
 
 export function caseRows(ctx: AccountContext | undefined): ContextRow[] {

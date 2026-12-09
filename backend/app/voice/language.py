@@ -1,6 +1,6 @@
 """
-Language utilities for Sahayak Voice V2.
-Sahayak Voice V2 is Gujarati-first.
+Language utilities for Sahayak Voice.
+Sahayak Voice is Gujarati-first.
 Ensures customer-facing speech and text are natural Gujarati.
 """
 

@@ -1,5 +1,5 @@
 """
-Fetch Node for Sahayak Voice V2.
+Fetch Node for Sahayak Voice.
 Loads authorized banking facts securely upon successful verification.
 The LLM never queries the database directly.
 """

@@ -10,6 +10,8 @@ Repeated phrases (greetings, verification scripts, handoff lines) served at 0ms.
 from __future__ import annotations
 
 import hashlib
+import logging
+import threading
 import re
 from collections import OrderedDict
 from typing import Optional
@@ -23,6 +25,7 @@ from app.voice.language import enforceGujaratiOutput, getSarvamSpeechCode, getSp
 # ──────────────────────────────────────────────────────────────────────────────
 
 _CACHE_MAX_SIZE = 128
+log = logging.getLogger("sahayak.tts")
 
 
 class _AudioLruCache:
@@ -34,6 +37,8 @@ class _AudioLruCache:
 
     def __init__(self, max_size: int = _CACHE_MAX_SIZE) -> None:
         self._store: OrderedDict[str, tuple[str, str]] = OrderedDict()
+        # TTS runs in worker threads (one per sentence), so guard the dict.
+        self._lock = threading.Lock()
         self._max_size = max_size
         self.hits = 0
         self.misses = 0
@@ -44,24 +49,30 @@ class _AudioLruCache:
 
     def get(self, text: str, speaker: str) -> Optional[tuple[str, str]]:
         k = self._key(text, speaker)
-        if k in self._store:
-            self._store.move_to_end(k)
-            self.hits += 1
-            return self._store[k]
-        self.misses += 1
-        return None
+        with self._lock:
+            if k in self._store:
+                self._store.move_to_end(k)
+                self.hits += 1
+                return self._store[k]
+            self.misses += 1
+            return None
 
     def put(self, text: str, speaker: str, value: tuple[str, str]) -> None:
         k = self._key(text, speaker)
-        self._store[k] = value
-        self._store.move_to_end(k)
-        if len(self._store) > self._max_size:
-            self._store.popitem(last=False)
+        with self._lock:
+            self._store[k] = value
+            self._store.move_to_end(k)
+            if len(self._store) > self._max_size:
+                self._store.popitem(last=False)
 
     @property
     def hit_rate(self) -> float:
         total = self.hits + self.misses
         return self.hits / total if total else 0.0
+
+    def clear(self) -> None:
+        with self._lock:
+            self._store.clear()
 
     def stats(self) -> dict:
         return {
@@ -80,7 +91,26 @@ audioCache = _AudioLruCache()
 # Sentence splitter (enables TTFA < 800ms via per-sentence streaming)
 # ──────────────────────────────────────────────────────────────────────────────
 
-def splitIntoSpokenSentences(text: str) -> list[str]:
+# Synthesis time grows with text length (~0.5 s for 15 characters, ~1.8 s for
+# 75, measured against Bulbul v3). The customer waits for the FIRST clip only,
+# so a long opening sentence is cut at its first comma: the first audio is
+# ready sooner while later clips synthesise in parallel behind it.
+QUICK_START_MAX_CHARS = 40
+QUICK_START_MIN_CHARS = 12
+
+
+def quickStartSplit(sentence: str) -> list[str]:
+    """Splits a long first sentence at its first comma (if there is one)."""
+    if len(sentence) <= QUICK_START_MAX_CHARS:
+        return [sentence]
+    for m in re.finditer(r",\s", sentence):
+        head = sentence[:m.start() + 1].strip()
+        if QUICK_START_MIN_CHARS <= len(head) <= QUICK_START_MAX_CHARS + 10:
+            return [head, sentence[m.end():].strip()]
+    return [sentence]
+
+
+def splitIntoSpokenSentences(text: str, quick_start: bool = True) -> list[str]:
     """
     Splits conversational Gujarati/English text into natural sentence-level clauses
     for streaming TTS. Each chunk is small enough to synthesize rapidly (<300ms)
@@ -115,7 +145,10 @@ def splitIntoSpokenSentences(text: str) -> list[str]:
             sentences[-1] = f"{sentences[-1]} {buffer}".strip()
         else:
             sentences.append(buffer)
-    return sentences or [text.strip()]
+    sentences = sentences or [text.strip()]
+    if quick_start and sentences:
+        sentences = quickStartSplit(sentences[0]) + sentences[1:]
+    return sentences
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -165,7 +198,7 @@ class SarvamTtsClient:
             "target_language_code": getSarvamSpeechCode(language),
             "speaker": chosen_speaker,
             "pace": max(0.5, min(2.0, float(settings.sarvamPace))),
-            "speech_sample_rate": 8000,
+            "speech_sample_rate": settings.sarvamSampleRate,
             "enable_preprocessing": True,
             "model": settings.sarvamModel,
         }
@@ -176,11 +209,14 @@ class SarvamTtsClient:
                 data = res.json()
                 audios = data.get("audios")
                 if audios and isinstance(audios, list) and len(audios) > 0:
-                    result = (audios[0], "audio/mpeg")
+                    # Bulbul returns base64 WAV.
+                    result = (audios[0], "audio/wav")
                     audioCache.put(clean_text, chosen_speaker, result)
                     return result
-        except Exception:
-            pass
+            else:
+                log.warning("Sarvam TTS failed: HTTP %s %s", res.status_code, res.text[:200])
+        except Exception as exc:
+            log.warning("Sarvam TTS error: %s", exc)
 
         return None
 

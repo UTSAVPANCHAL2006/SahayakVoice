@@ -1,5 +1,5 @@
 """
-Verify Node for Sahayak Voice V2.
+Verify Node for Sahayak Voice.
 Performs deterministic account verification using the last 4 digits.
 Supports ASCII digits, Gujarati numerals, and spoken Gujarati number phrases.
 """
@@ -93,6 +93,7 @@ NUMBER_WORDS: dict[str, int] = {
 }
 
 ONES: dict[str, int] = {k: v for k, v in NUMBER_WORDS.items() if v < 10}
+MAX_CANDIDATES_PER_ATTEMPT = 2
 
 
 def normalizeText(text: str) -> str:
@@ -128,22 +129,31 @@ def extractDigitRuns(text: str) -> list[str]:
     return runs
 
 
-def parseDigitSequence(tokens: list[str]) -> str | None:
-    """Parses digit-by-digit spoken words (e.g. 'ચાર પાંચ બે એક' -> '4521')."""
+def parseDigitSequences(tokens: list[str]) -> list[str]:
+    """Parses digit-by-digit spoken words (e.g. 'ચાર પાંચ બે એક' -> '4521').
+
+    Customers usually wrap the digits in a sentence ("my last four digits are
+    four five two one"), so every run of digit words is considered, not only
+    the first one. Returns the last four digits of each run of 4+.
+    """
     skip = {"ને", "ne", "and", "અને", "મા", "જી", "હા", "છે"}
-    digits: list[str] = []
+    runs: list[list[str]] = [[]]
     for tok in tokens:
         if tok in skip:
             continue
         if tok in ONES:
-            digits.append(str(ONES[tok]))
+            runs[-1].append(str(ONES[tok]))
         elif tok.isdigit() and len(tok) == 1:
-            digits.append(tok)
-        elif digits:
-            break
-    if len(digits) >= 4:
-        return "".join(digits[-4:])
-    return None
+            runs[-1].append(tok)
+        elif runs[-1]:
+            runs.append([])
+    return ["".join(run[-4:]) for run in runs if len(run) >= 4]
+
+
+def parseDigitSequence(tokens: list[str]) -> str | None:
+    """Last spoken run of 4+ digits, kept for callers of the old API."""
+    seqs = parseDigitSequences(tokens)
+    return seqs[-1] if seqs else None
 
 
 def parseIndianSpokenNumber(text: str) -> int | None:
@@ -207,9 +217,9 @@ def extractVerificationCandidates(user_text: str) -> list[str]:
             candidates.append(c)
 
     norm_tokens = normalizeText(raw).split()
-    seq = parseDigitSequence(norm_tokens)
-    if seq and seq not in candidates:
-        candidates.append(seq)
+    for seq in parseDigitSequences(norm_tokens):
+        if seq not in candidates:
+            candidates.append(seq)
 
     # Two-pair spoken numbers (e.g. 'પિસ્તાલીસ એકવીસ' -> 45 and 21 -> '4521')
     num_words_tokens = [tok for tok in norm_tokens if tok in NUMBER_WORDS]
@@ -221,7 +231,9 @@ def extractVerificationCandidates(user_text: str) -> list[str]:
             if pair_cand not in candidates:
                 candidates.append(pair_cand)
 
-    return candidates
+    # One utterance is one attempt: never let a long string of numbers try
+    # many combinations at once.
+    return candidates[:MAX_CANDIDATES_PER_ATTEMPT]
 
 
 def verifyCustomer(state: CallState, db: Any = None) -> dict[str, Any]:

@@ -5,6 +5,8 @@ Converts customer audio bytes to Gujarati text.
 
 from __future__ import annotations
 
+import logging
+
 import httpx
 from app.config import settings
 from app.voice.language import getSarvamSpeechCode
@@ -49,6 +51,8 @@ def extractTranscriptText(payload: dict) -> str:
             return first.strip()
     return ""
 
+log = logging.getLogger("sahayak.stt")
+
 
 class SarvamSttClient:
     def isConfigured(self) -> bool:
@@ -81,6 +85,7 @@ class SarvamSttClient:
                 )
                 if res.status_code == 200:
                     return extractTranscriptText(res.json())
-        except Exception:
-            pass
+                log.warning("Sarvam STT failed: HTTP %s %s", res.status_code, res.text[:200])
+        except Exception as exc:
+            log.warning("Sarvam STT error: %s", exc)
         return ""

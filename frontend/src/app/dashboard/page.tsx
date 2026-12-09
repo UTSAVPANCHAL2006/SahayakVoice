@@ -227,11 +227,11 @@ export default function DashboardPage() {
           <div className="ops-header-strip__inner">
             <div className="ops-header-strip__left">
               <div className="ops-breadcrumb">
-                <span>Sahayak Operations</span>
+                <span>Console</span>
                 <span className="ops-breadcrumb__sep">/</span>
                 <span className="ops-breadcrumb__current">Outreach Queue</span>
               </div>
-              <h1 className="ops-page__title">Outbound RM Console</h1>
+              <h1 className="ops-page__title">Outreach queue</h1>
             </div>
 
             <div className="ops-kpi-row">
@@ -249,9 +249,9 @@ export default function DashboardPage() {
               </div>
               <div className="ops-kpi-cell">
                 <span className="ops-kpi-cell__val ops-kpi-cell__val--blue">
-                  {supervisorDetails ? "SUPERVISOR" : "STANDARD"}
+                  {supervisorDetails ? "Supervisor" : "Standard"}
                 </span>
-                <span className="ops-kpi-cell__label">Protocol</span>
+                <span className="ops-kpi-cell__label">View</span>
               </div>
             </div>
           </div>
@@ -260,7 +260,7 @@ export default function DashboardPage() {
         {/* ── BANNERS ───────────────────────────────────────────── */}
         {!online && (
           <p className="ops-page__offline" role="status">
-            ⚠ Backend unreachable — check Postgres and API status.
+            Backend unreachable — start the API on port 8001 and refresh.
           </p>
         )}
         {error && <div className="alert-error">{error}</div>}
@@ -310,9 +310,9 @@ export default function DashboardPage() {
             {/* High Density Customer Data Table */}
             <div className="queue-table">
               <div className="queue-table__head">
-                <span>Customer &amp; Account</span>
+                <span>Customer</span>
                 <span>Status</span>
-                <span>Launch Voice Session</span>
+                <span></span>
               </div>
 
               {loading ? (
@@ -355,7 +355,7 @@ export default function DashboardPage() {
               <div className="ops-dossier">
                 {/* Header */}
                 <div className="dossier-header">
-                  <div className="dossier-eyebrow">Active Account Dossier</div>
+                  <div className="dossier-eyebrow">Account dossier</div>
                   <div className="dossier-identity">
                     <div className="dossier-avatar">
                       {getInitials(selected.customerName)}
@@ -378,7 +378,7 @@ export default function DashboardPage() {
 
                 {/* Ledger Financial Summary */}
                 <div className="dossier-section">
-                  <div className="dossier-section__label">Account Ledger Summary</div>
+                  <div className="dossier-section__label">Ledger</div>
                   <div className="ledger-grid">
                     <div className="ledger-card">
                       <span className="ledger-card__title">Total Balance</span>
@@ -399,7 +399,7 @@ export default function DashboardPage() {
 
                 {/* Why this outreach call */}
                 <div className="dossier-section">
-                  <div className="dossier-section__label">Outreach Guidance &amp; Objective</div>
+                  <div className="dossier-section__label">Why we are calling</div>
                   <div className="dossier-why-card">
                     {selectedDossier
                       ? dossierOutreachObjective(selectedDossier)
@@ -414,9 +414,9 @@ export default function DashboardPage() {
                       <ShieldCheckIcon />
                     </div>
                     <div className="dossier-rule-card__body">
-                      <div className="dossier-rule-card__title">Mandatory Auth Gate</div>
+                      <div className="dossier-rule-card__title">Verification before facts</div>
                       <p className="dossier-rule-card__desc">
-                        Voice AI verifies last-4 digits before disclosing any ledger data. Hard-gated.
+                        The agent shares no balance or case detail until the customer says the last 4 digits of the account.
                       </p>
                     </div>
                   </div>
@@ -430,18 +430,18 @@ export default function DashboardPage() {
 
                 {/* Preferred Dialect */}
                 <div className="dossier-section">
-                  <div className="dossier-section__label">Customer Preferred Language</div>
+                  <div className="dossier-section__label">Language</div>
                   <div className="dossier-lang">
                     <span style={{ fontSize: 14 }}>🇮🇳</span>
                     <span style={{ fontWeight: 600 }}>
-                      Gujarati (ગુજરાતી)
+                      Gujarati
                     </span>
                   </div>
                 </div>
 
                 {/* Launch Call Widget */}
                 <div className="dossier-launch">
-                  <div className="dossier-launch__label">Initiate Outbound Voice Call</div>
+                  <div className="dossier-launch__label">Place the call</div>
                   <div className="dossier-launch__btns">
                     <button
                       type="button"
@@ -450,11 +450,11 @@ export default function DashboardPage() {
                       onClick={() => onStart(selected.accountId, "gujarati")}
                     >
                       <PhoneIcon />
-                      <span>Launch Outbound Call (Gujarati)</span>
+                      <span>Call in Gujarati</span>
                     </button>
                   </div>
                   {loadingId === selected.accountId && (
-                    <p className="dossier-launch__busy">Connecting outbound channel…</p>
+                    <p className="dossier-launch__busy">Dialling…</p>
                   )}
                 </div>
 

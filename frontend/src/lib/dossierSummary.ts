@@ -75,12 +75,11 @@ export function dossierOutreachObjective(s: DossierScenario): string {
     return `Reassure that ₹${hold.toLocaleString("en-IN")} transfer is pending in clearing (not lost); ₹${avail.toLocaleString("en-IN")} remains usable — advise against duplicate payment until status clears.`;
   }
   if (issue === "FREEZE" || issue === "DEBIT_FREEZE") {
-    const ref = String(extra.referenceNumber ?? "FRZ-SEC-2026-1180");
-    return `Explain debit freeze (${ref}) blocking ATM/UPI debits; ledger ₹${(s.ledgerBalanceInr ?? 78329).toLocaleString("en-IN")} — branch Re-KYC / compliance steps to lift restriction.`;
+    return `Explain the debit freeze from pending periodic Re-KYC: debits are blocked, credits still allowed, ledger ₹${(s.ledgerBalanceInr ?? 78329).toLocaleString("en-IN")} is safe. Branch visit with Aadhaar, PAN and a photo lifts it within 24 hours, free of cost.`;
   }
   if (issue === "INOPERATIVE") {
     const bal = s.ledgerBalanceInr ?? 43827;
-    return `Notify ${name} of dormancy under RBI rules; ₹${bal.toLocaleString("en-IN")} remains in bank — in-person branch Re-KYC to reactivate (PAN, Aadhaar, address proof).`;
+    return `Notify ${name} of dormancy under RBI rules; ₹${bal.toLocaleString("en-IN")} remains in bank — home-branch Re-KYC with Aadhaar, PAN and a photo reactivates it free of cost.`;
   }
   return "Banking operational outreach for this account — verify identity before sharing ledger details.";
 }

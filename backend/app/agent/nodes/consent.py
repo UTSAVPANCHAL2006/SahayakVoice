@@ -1,5 +1,5 @@
 """
-Consent Node for Sahayak Voice V2.
+Consent Node for Sahayak Voice.
 Captures customer consent to discuss account details.
 """
 

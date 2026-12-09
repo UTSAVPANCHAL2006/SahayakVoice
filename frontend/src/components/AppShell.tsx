@@ -2,6 +2,36 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { getApiUrl } from "@/lib/api";
+
+type Health = { ok?: boolean; llm?: boolean; tts?: boolean; stt?: boolean; langfuse?: boolean };
+
+/** Polls the backend so the operator sees which engines are live before calling. */
+function useHealth(): Health | null | "down" {
+  const [health, setHealth] = useState<Health | null | "down">(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      fetch(`${getApiUrl()}/api/health`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then((h: Health) => alive && setHealth(h))
+        .catch(() => alive && setHealth("down"));
+    load();
+    const t = setInterval(load, 15000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+  return health;
+}
+
+function EngineRow({ label, on, offText = "off" }: { label: string; on: boolean | undefined; offText?: string }) {
+  return (
+    <div className="sidebar-footer__row">
+      <span>{label}</span>
+      <b><span className={`status-dot ${on ? "" : "idle"}`} style={{ display: "inline-block", marginRight: 6 }} />{on ? "live" : offText}</b>
+    </div>
+  );
+}
 
 type Props = { children: React.ReactNode };
 
@@ -46,6 +76,8 @@ export function AppShell({ children }: Props) {
   const path = usePathname();
   const isLiveCall = path?.startsWith("/call");
   const callId = isLiveCall ? path?.split("/")[2] : null;
+  const health = useHealth();
+  const up = health && health !== "down" ? health : null;
 
   return (
     <div className="shell">
@@ -57,7 +89,7 @@ export function AppShell({ children }: Props) {
           </div>
           <div>
             <div className="brand-title">Sahayak Voice</div>
-            <div className="brand-sub">RM Console</div>
+            <div className="brand-sub">RM console</div>
           </div>
         </Link>
 
@@ -91,6 +123,20 @@ export function AppShell({ children }: Props) {
           </nav>
         </div>
 
+        <div className="sidebar-footer" aria-live="polite">
+          <div className="sidebar-footer__title">
+            {health === "down" ? "Backend offline" : health ? "Engines" : "Checking backend…"}
+          </div>
+          {health === "down" ? (
+            <div className="sidebar-footer__row">Start the API on :8001</div>
+          ) : (
+            <>
+              <EngineRow label="LLM" on={up?.llm} offText="rules only" />
+              <EngineRow label="Voice" on={up?.tts} offText="text only" />
+              <EngineRow label="Tracing" on={up?.langfuse} />
+            </>
+          )}
+        </div>
       </aside>
 
       <main className={`main ${isLiveCall ? "main--workbench" : "main--ops"}`}>
