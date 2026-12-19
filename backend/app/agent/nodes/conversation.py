@@ -6,7 +6,7 @@ Handles arbitrary questions, multi-part inquiries, follow-ups, and objections.
 
 from __future__ import annotations
 
-from app.agent.names import salute
+from app.agent.names import gujaratiDocs, gujaratiPart, salute
 
 import re
 from typing import Any
@@ -20,6 +20,25 @@ from app.agent.case_rules import getCaseRules
 from app.agent.grounding import groundedReplyForQuestion, isChargeDiscrepancyQuestion
 from app.tools.banking import executeBankingTool
 from app.tools.definitions import BANKING_TOOL_DEFINITIONS
+from app.agent.turn_guard import classifyTurn
+from app.prompts.guard import (
+    buildIdentityReply,
+    buildInjectionReply,
+    buildNotHeardReply,
+    buildOffTopicReply,
+    buildSecretQuestionReply,
+    buildSecretSharedReply,
+)
+
+# Turn guard kinds -> the fixed reply spoken instead of calling the LLM.
+GUARD_REPLIES = {
+    "empty": buildNotHeardReply,
+    "secret_shared": buildSecretSharedReply,
+    "secret_question": buildSecretQuestionReply,
+    "injection": buildInjectionReply,
+    "identity": buildIdentityReply,
+    "off_topic": buildOffTopicReply,
+}
 
 # Exactly the tools the LLM is offered. (These names used to be camelCase
 # names that matched no tool, so every tool call was silently dropped.)
@@ -108,7 +127,7 @@ def isCallEndSignal(text: str) -> bool:
     signals = [
         "આભાર", "સમજાઈ ગયું", "કાંઈ નથી", "થેન્ક્સ", "થેન્ક યુ", "બસ એટલું જ", "કંઈ નહિ", "વાંધો નથી", "વાંધો નહિ",
         "thanks", "thank you", "bye", "samjai gayu", "kain nathi", "all good", "no more", "vandho nai", "vandho nahi",
-        "kai nathi", "kai nahi",
+        "kai nathi", "kai nahi", "aabhar", "abhar", "aabhaar", "dhanyavad", "ધન્યવાદ",
     ]
     return any(s in t for s in signals)
 
@@ -148,7 +167,7 @@ def fallbackConversationalReply(
         # Handle WHY charge is different / discrepancy question
         if isChargeDiscrepancyQuestion(user_text) or any(k in t for k in ("kem", "kyu", "why", "કેમ", "reason", "karano")):
             return (
-                f"{salute(name)}, તમારો સવાલ બિલકુલ વાજાબી છે. RBI ની જૂની ગાઇડલાઇન મુજબ છોટી રકમના ચેક માટે ચાર્જ ઓછો હતો. "
+                f"{salute(name)}, તમારો સવાલ બિલકુલ વાજબી છે. RBI ની જૂની ગાઇડલાઇન મુજબ નાની રકમના ચેક માટે ચાર્જ ઓછો હતો. "
                 f"હવે ₹{amt:,} જેવી મોટી રકમના ચેક બાઉન્સ માટે RBIએ ચાર્જ ₹{chg:,} નક્કી કર્યો છે. "
                 f"જો ચેક ફરી બાઉન્સ થાય તો ચાર્જ વધુ હોઈ શકે. અત્યારે ₹{chg:,} ચાર્જ અને ₹{amt:,} જમા કરાવીને પેમેન્ટ હલ કરવું સારું રહેશે.{scam_clarification}"
             )
@@ -176,7 +195,7 @@ def fallbackConversationalReply(
 
     if "FREEZE" in issue:
         freeze_dt = snapshot.get("freezeDetails") or {}
-        docs = freeze_dt.get("requiredDocuments", "Aadhaar Card, PAN Card")
+        docs = gujaratiDocs(freeze_dt.get("requiredDocuments") or "Aadhaar Card, PAN Card")
         return (
             f"{salute(name)}, કેવાયસી (KYC) રી-વેરિફિકેશન બાકી હોવાથી ડેબિટ ફ્રીઝ છે. "
             f"તમે {docs} સાથે નજીકની બ્રાન્ચમાં જઈને તરત અનફ્રીઝ કરાવી શકો છો.{scam_clarification}"
@@ -306,8 +325,62 @@ def resolveAgentReply(
     if wants_end:
         return buildCallEndReply(customer_name)
 
+    timeline = caseFollowUpReply(user_text, snap, customer_name)
+    if timeline:
+        return timeline
     grounded = groundedReplyForQuestion(user_text, snap, customer_name, last_answer)
     return grounded or fallbackConversationalReply(user_text, snap, customer_name)
+
+
+_WHEN_PATTERN = re.compile(r"(?i)(ક્યારે|kyare|kyaare|\bwhen\b|કેટલા દિવસ|ketla divas|કેટલો સમય|ketlo samay|\bkab\b)")
+_DOCS_PATTERN = re.compile(r"(?i)(દસ્તાવેજ|documents?|કાગળ|kagal|dastavej|પુરાવ|\bproof\b)")
+
+
+def caseFollowUpReply(user_text: str, snap: dict[str, Any], customer_name: str) -> str | None:
+    """
+    "When will it be fixed?" and "which documents?" answered from the case data
+    only. Used when the LLM gave no reply; returns None when the data has no answer.
+    """
+    sal = salute(customer_name.split()[0] if customer_name else "ગ્રાહક")
+    issue = (snap.get("primaryIssue") or "").upper()
+    t = (user_text or "").lower()
+    if re.search(r"બ્રાન્ચ|branch", t) and re.search(r"ખુલ|સમય|khul|open|samay|time|timing", t):
+        return f"{sal}, બ્રાન્ચના ચોક્કસ સમયની માહિતી મારી પાસે નથી. કૃપા કરીને તમારી નજીકની સહાયક બેંક બ્રાન્ચમાં પૂછી લેશો."
+    asks_when = bool(_WHEN_PATTERN.search(user_text or ""))
+    asks_docs = bool(_DOCS_PATTERN.search(user_text or ""))
+    if not (asks_when or asks_docs):
+        return None
+
+    if "FREEZE" in issue:
+        fz = snap.get("freezeDetails") or {}
+        docs = gujaratiDocs(fz.get("requiredDocuments") or "")
+        when = fz.get("resolutionTime") or ""
+        return f"{sal}, {docs} સાથે નજીકની બ્રાન્ચમાં કેવાયસી ફોર્મ જમા કરાવો. {when} થઈ જશે.".replace(" .", ".")
+    if "INOPERATIVE" in issue:
+        ino = snap.get("inoperativeDetails") or {}
+        how = ino.get("reactivationMethod") or "હોમ બ્રાન્ચમાં કેવાયસી ફોર્મ જમા કરાવો"
+        return f"{sal}, {how}. એ પછી ખાતું ફરી ચાલુ થશે, અને તેનો કોઈ ચાર્જ નથી."
+    if not asks_when:
+        return None
+    if "CHEQUE" in issue:
+        chq = snap.get("cheque") or {}
+        payee = gujaratiPart(chq.get("payeeName") or "") or "લાભાર્થી"
+        return (
+            f"{sal}, ચેક રિટર્ન થયો હોવાથી ₹{chq.get('amountInr', 0):,} તમારા ખાતામાંથી કપાયા નથી, "
+            f"ફક્ત ₹{chq.get('chargesInr', 0):,} ચાર્જ લાગ્યો છે. "
+            f"ખાતામાં રકમ જમા કરાવ્યા પછી તમે {payee}ને ફરીથી ચૂકવણી કરી શકો છો."
+        )
+    if "LIEN" in issue:
+        usable = snap.get("availableBalanceInr") or 0
+        return (
+            f"{sal}, આ લિયન આવકવેરા વિભાગના આદેશથી લાગી છે, એટલે વિભાગ તેને છોડે ત્યારે જ હટશે. "
+            f"તેની ચોક્કસ તારીખ બેંક પાસે નથી. ત્યાં સુધી તમે ₹{usable:,} વાપરી શકો છો."
+        )
+    if "HOLD" in issue:
+        hd = snap.get("holdDetails") or {}
+        eta = hd.get("resolutionEta") or "થોડા દિવસ"
+        return f"{sal}, ₹{snap.get('holdAmountInr') or hd.get('holdAmount') or 0:,} ની રકમ સામાન્ય રીતે {eta}માં ક્લિયર થઈ જશે."
+    return None
 
 
 def handleConversation(state: CallState, db: Any = None) -> dict[str, Any]:
@@ -320,6 +393,23 @@ def handleConversation(state: CallState, db: Any = None) -> dict[str, Any]:
 
     # 1. Context Preparation
     payload, snap, customer_name, proof, last_answer = prepareConversationContext(state)
+
+    # 1b. Turn guard: silence, a shared OTP, injection, "who are you?" and
+    #     off-topic asks get a fixed reply. No LLM call, so it is also instant.
+    guard_kind = classifyTurn(user_text)
+    if guard_kind:
+        reply = GUARD_REPLIES[guard_kind](customer_name)
+        proof = updateCallMemory(proof, user_text, reply)
+        proof["lastGuard"] = guard_kind
+        return {
+            "phase": "conversation",
+            "speaker": "Sahayak",
+            "lastAgentReply": reply,
+            "handoffRequested": False,
+            "callEnded": False,
+            "proof": proof,
+            "resolvedTopics": proof.get("resolvedTopics", []),
+        }
 
     # 2. LLM Reasoning & Whitelisted Tool Execution
     agent_reply, llm_mgr, llm_end, proof = executeLlmReasoning(payload, snap, proof)

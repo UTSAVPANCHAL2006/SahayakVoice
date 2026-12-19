@@ -10,7 +10,23 @@ import re
 import unicodedata
 from typing import Any
 from app.agent.state import CallState
-from app.prompts.verify import buildVerifyFailedPrompt, buildVerifyMismatchPrompt
+from app.agent.turn_guard import classifyTurn, isForgotDigits, isInfoRequest
+from app.prompts.consent import buildConsentDeclineReply
+from app.prompts.guard import (
+    buildForgotDigitsReply,
+    buildIdentityThenAskDigitsReply,
+    buildManagerNeedsVerifyReply,
+    buildNoDigitsHeardReply,
+    buildPartialDigitsReply,
+    buildSecretSharedReply,
+    buildVerifyFirstReply,
+)
+from app.prompts.verify import buildAskLast4Prompt, buildVerifyFailedPrompt, buildVerifyMismatchPrompt
+
+# Turns without digits (a question, "I forgot") get a helpful answer and do not
+# use up a verification attempt, but only this many times, so a caller cannot
+# stall the call forever.
+MAX_FREE_TURNS = 3
 
 
 # Number dictionary for Gujarati, Hinglish, and English number words
@@ -268,6 +284,15 @@ def verifyCustomer(state: CallState, db: Any = None) -> dict[str, Any]:
             },
         }
 
+    # ── No match: first answer turns that are not an attempt at the digits ──────
+    free_turns = int(state.get("verifyNoDigitTurns") or 0)
+    if not candidates and free_turns < MAX_FREE_TURNS:
+        reply = _replyWithoutDigits(user_text, customer_name)
+        if reply.get("phase") == "end":
+            return reply
+        return {**reply, "verified": False, "phase": "verify", "speaker": "Sahayak",
+                "verifyNoDigitTurns": free_turns + 1}
+
     # If user provided wrong digits or unrecognized response
     if retries >= 2:
         fail_reply = buildVerifyFailedPrompt(customer_name)
@@ -287,3 +312,35 @@ def verifyCustomer(state: CallState, db: Any = None) -> dict[str, Any]:
         "lastAgentReply": retry_reply,
         "verifyRetries": retries + 1,
     }
+
+
+def _replyWithoutDigits(user_text: str, customer_name: str) -> dict[str, Any]:
+    """
+    The customer said something other than 4 digits. Give the answer that fits
+    instead of "your digits don't match". Nothing about the account is shared
+    here: the customer is not verified yet.
+    """
+    # Late imports: conversation.py and consent.py import this package too.
+    from app.agent.nodes.consent import _isNegative, _isPositive
+    from app.agent.nodes.conversation import isCallEndSignal, isManagerRequest
+
+    kind = classifyTurn(user_text)
+    if kind == "secret_shared":
+        return {"lastAgentReply": f"{buildSecretSharedReply(customer_name)} {buildAskLast4Prompt(customer_name)}"}
+    if kind == "secret_question":
+        return {"lastAgentReply": buildIdentityThenAskDigitsReply(customer_name)}
+    if kind == "identity":
+        return {"lastAgentReply": buildIdentityThenAskDigitsReply(customer_name)}
+    if isForgotDigits(user_text):
+        return {"lastAgentReply": buildForgotDigitsReply(customer_name)}
+    if isManagerRequest(user_text):
+        return {"lastAgentReply": buildManagerNeedsVerifyReply(customer_name)}
+    if isCallEndSignal(user_text) or (_isNegative(user_text) and not _isPositive(user_text)):
+        return {"phase": "end", "callEnded": True, "speaker": "Sahayak",
+                "lastAgentReply": buildConsentDeclineReply(customer_name)}
+    if kind in ("injection", "off_topic") or isInfoRequest(user_text):
+        return {"lastAgentReply": buildVerifyFirstReply(customer_name)}
+    digits = sum(ch.isdigit() for ch in convertDigitsToAscii(user_text))
+    if 0 < digits < 4:
+        return {"lastAgentReply": buildPartialDigitsReply(customer_name, digits)}
+    return {"lastAgentReply": buildNoDigitsHeardReply(customer_name)}

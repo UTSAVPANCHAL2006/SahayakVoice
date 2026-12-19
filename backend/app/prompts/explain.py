@@ -5,7 +5,7 @@ Explains the initial account issue cleanly in Gujarati for all 5 cases.
 
 from __future__ import annotations
 
-from app.agent.names import salute
+from app.agent.names import gujaratiPart, salute
 
 from typing import Any
 
@@ -19,7 +19,7 @@ def buildInitialExplanation(snapshot: dict[str, Any]) -> str:
         cheque = snapshot.get("cheque") or {}
         amt = cheque.get("amountInr") or 0
         chq_no = cheque.get("chequeNumber", "")
-        payee = cheque.get("payeeName") or "લાભાર્થી"
+        payee = gujaratiPart(cheque.get("payeeName") or "") or "લાભાર્થી"
         return (
             f"આભાર {salute(name)}. તમારી માહિતી ચકાસાઈ ગઈ છે. "
             f"તમે આપેલો ચેક નંબર {chq_no}, રકમ ₹{amt:,}, જે {payee} ના નામે હતો, "

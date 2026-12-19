@@ -37,6 +37,7 @@ from app.agent.nodes.greet import greetCustomer
 from app.agent.nodes.handoff import handleHandoff, startHumanConversation
 from app.agent.nodes.verify import verifyCustomer
 from app.agent.state import CallState
+from app.agent.turn_guard import maskSecrets
 
 
 def _db(config: RunnableConfig | None) -> Any:
@@ -178,6 +179,19 @@ def buildWorkflow():
 
 # ── Runtime (used by the WebSocket call loop and the tests) ───────────────────
 
+def maskTurnInPlace(state: CallState) -> None:
+    """Masks secrets in this turn's text (the session already does it; this keeps every caller safe)."""
+    text = state.get("lastUserText") or ""
+    masked, found = maskSecrets(text)
+    if not found:
+        return
+    state["lastUserText"] = masked
+    msgs = list(state.get("messages") or [])
+    if msgs and msgs[-1].get("role") == "user":
+        msgs[-1] = {**msgs[-1], "content": maskSecrets(msgs[-1].get("content") or "")[0]}
+        state["messages"] = msgs
+
+
 class SahayakAgent:
     """Runs one customer turn at a time through the compiled graph."""
 
@@ -208,6 +222,7 @@ class SahayakAgent:
         """One customer turn: the graph routes it to the node for the call's phase."""
         if routeByPhase(state) == END:
             return state  # unknown phase: nothing to do
+        maskTurnInPlace(state)
         return self.runGraph(state, db)
 
     @staticmethod

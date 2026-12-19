@@ -102,7 +102,15 @@ Latency and turn-taking ([`ws/session.py`](backend/app/ws/session.py)):
 
 - No balance or case detail before verification succeeds.
 - The expected last 4 digits and the mobile number are never sent to the browser.
-- One utterance is one verification attempt (at most 2 candidate numbers are read from it).
+- One utterance with digits is one verification attempt (at most 2 candidate numbers are read
+  from it). A turn without digits ("I forgot", "who is this?", "tell me my balance") gets a
+  helpful answer and keeps the attempts, up to 3 times, so nobody can stall the call.
+- **Turn guard** (`backend/app/agent/turn_guard.py`), regex only, before any node or LLM call:
+  - an OTP / PIN / CVV said aloud is masked to `[છુપાવેલ]` the moment the text arrives, so it
+    never reaches the transcript, call memory, the LLM or Langfuse; long card or Aadhaar
+    numbers keep only their last 4;
+  - silence, a shared secret, prompt injection, "who are you?" and clear off-topic asks get a
+    fixed Gujarati reply with no LLM call (the wording is hand-written, so it never drifts).
 - "Thank you, but one more question" keeps the call open; "money transfer" is not a request
   for a manager; "I don't need a manager" is not either.
 - The LLM can call only the declared banking tools, and their results go back to it before it replies.
@@ -161,6 +169,10 @@ cd backend && pytest tests ../tests/test_architectural_improvements.py ../tests/
   ../tests/test_handoff_manager.py ../tests/test_tools_and_safety.py ../tests/test_verification.py
 ```
 
+`backend/tests/test_call_robustness.py` asks every step from many angles (Gujarati, Roman
+Gujarati, English; yes/no/busy; digits as numerals, Gujarati numerals and words; OTPs,
+injection, off-topic) with the LLM switched off, and checks that no account fact is spoken
+before verification in any of the five cases.
 `backend/tests/test_voice_session.py` drives the real WebSocket call loop with a fake TTS:
 greeting, verification, reconnect, filler rules, manager voice, tool calls, LLM→TTS
 streaming order, supervisor auth and private-field stripping. The

@@ -31,3 +31,4 @@ class CallState(TypedDict, total=False):
     callEnded: bool
     consentRetries: int
     verifyRetries: int
+    verifyNoDigitTurns: int  # verify turns with no digits (questions, 'I forgot'); capped

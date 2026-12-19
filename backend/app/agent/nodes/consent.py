@@ -5,8 +5,15 @@ Captures customer consent to discuss account details.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from app.agent.state import CallState
+from app.agent.turn_guard import classifyTurn
+from app.prompts.guard import (
+    buildIdentityThenConsentReply,
+    buildSecretQuestionReply,
+    buildSecretSharedReply,
+)
 from app.prompts.consent import buildConsentDeclineReply, buildConsentExplanation
 from app.prompts.verify import buildAskLast4Prompt
 
@@ -18,7 +25,7 @@ def _isNegative(user_text: str) -> bool:
     # Exact-match short rejections (catches "na", "no", "nah", "nahi", "nai")
     exact_rejections = {
         "na", "no", "nah", "nahi", "nai", "nahin", "naa", "na.", "no.",
-        "busy", "later", "pachi",
+        "busy", "later", "pachi", "pachhi",
     }
     if t in exact_rejections:
         return True
@@ -45,6 +52,7 @@ def _isNegative(user_text: str) -> bool:
         "હમણ",             # "હમણાં" — right now / at the moment (often negative)
         "પછ",              # later ("પછી ફોન")
         "કામ",             # at work / busy
+        "મીટિંગ",          # in a meeting
     ]
     for sig in gu_negative:
         if sig in t:
@@ -58,7 +66,8 @@ def _isNegative(user_text: str) -> bool:
         "mane nahi", "later", "mat karo", "nai thay", "na thay",
         "vaat nahi", "vaat na", "tyare nai", "aaje nai",
         "vyast", "vyyast", "pachi kar", "pachi fon", "pachi bolar",
-        "pachi", "paachi", "free nathi", "time nathi",
+        "pachi", "paachi", "pachhi", "free nathi", "time nathi",
+        "meeting", "office ma", "class ma",
     ]
     for sig in en_negative:
         if sig in t:
@@ -82,6 +91,9 @@ def _isPositive(user_text: str) -> bool:
     # "ha" exact only — avoid false match in "nahi"
     if t == "ha" or t == "haa":
         return True
+    # "જી" / "જી હા" is a polite yes in Gujarati ("જી ના" is caught as negative first)
+    if re.fullmatch(r"જી\W*|જી હા\W*|જી,.*", t):
+        return True
     return any(sig in t for sig in positive_signals)
 
 
@@ -91,6 +103,22 @@ def getConsent(state: CallState, db: Any = None) -> dict[str, Any]:
     snap = state.get("snapshot") or state.get("accountFacts") or {}
     customer_name = state.get("customerName") or snap.get("customerName") or "ગ્રાહક"
     retries = int(state.get("consentRetries") or 0)
+
+    # ── Turn guard: questions that need an answer before consent ─────────────────
+    kind = classifyTurn(user_text)
+    if kind == "identity":
+        return {"phase": "consent", "speaker": "Sahayak",
+                "lastAgentReply": buildIdentityThenConsentReply(customer_name)}
+    if kind in ("secret_shared", "secret_question"):
+        reply = buildSecretSharedReply(customer_name) if kind == "secret_shared" else buildSecretQuestionReply(customer_name)
+        return {"phase": "consent", "speaker": "Sahayak",
+                "lastAgentReply": f"{reply} {buildConsentExplanation(customer_name)}"}
+
+    # A bare "hello?" means the line is unclear, not "yes, go ahead"
+    if re.fullmatch(r"(hello|helo|hallo|હેલો|હલો|hi|hii)\W*", user_text.strip().lower()):
+        return {"phase": "consent", "speaker": "Sahayak",
+                "lastAgentReply": buildConsentExplanation(customer_name),
+                "consentRetries": retries + 1}
 
     # ── NEGATIVE check FIRST (before any positive check) ────────────────────────
     if _isNegative(user_text) and not _isPositive(user_text):

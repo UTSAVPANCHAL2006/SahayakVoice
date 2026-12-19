@@ -48,6 +48,7 @@ from app.tools.banking import getAccountSnapshot
 from app.voice.language import getSpeakerName
 from app.voice.stt import SarvamSttClient
 from app.voice.tts import SarvamTtsClient, audioCache, splitIntoSpokenSentences
+from app.agent.turn_guard import maskSecrets
 
 log = logging.getLogger("sahayak.voice")
 
@@ -234,6 +235,8 @@ class VoiceSessionHandler:
                 user_text = await self._userText(conn, payload)
                 if not user_text:
                     continue
+                # Hide an OTP / PIN / card number before it is stored, shown or sent anywhere.
+                user_text, _ = maskSecrets(user_text)
 
                 # Barge-in: the customer spoke, so the old reply stops now.
                 await conn.stopSpeaking()

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.agent.names import salute
+from app.agent.names import gujaratiDocs, gujaratiPart, salute
 
 import re
 from typing import Any
@@ -94,7 +94,7 @@ def explainGuidanceFromSnapshot(snapshot: dict[str, Any], user_text: str, custom
         lien = snapshot.get("lienDetails") or {}
         ref = lien.get("referenceNumber") or ""
         amt = int(lien.get("lienAmount") or snapshot.get("holdAmountInr") or 0)
-        authority = lien.get("authority") or "આવકવેરા વિભાગ"
+        authority = gujaratiPart(lien.get("authority") or "") or "આવકવેરા વિભાગ"
 
         if any(w in t for w in ("bank", "branch", "બ્રાન્ચ", "બેંક", "aavu", "આવું", "sampark")):
             return (
@@ -116,17 +116,18 @@ def explainGuidanceFromSnapshot(snapshot: dict[str, Any], user_text: str, custom
             )
         return (
             f"{salute(name)}, ૨ વર્ષથી વ્યવહાર ન થવાથી ખાતું ઇનઓપરેટિવ થયું છે. "
-            f"તેને ફરી ચાલુ કરવા માટે તમારી હોમ બ્રાન્ચમાં આધાર કાર્ડ, પાન કાર્ડ અને પાસપોર્ટ સાઇઝ ફોટો સાથે Re-KYC ફોર્મ આપવું પડશે. "
-            f"આ પ્રક્રિયા બિલકુલ વિનામૂલ્યે છે અને સામાન્ય રીતે ૨૪ કલાકમાં ખાતું સક્રિય થઈ જશે."
+            f"તેને ફરી ચાલુ કરવા માટે તમારી હોમ બ્રાન્ચમાં કેવાયસી ફોર્મ તથા ઓળખ પુરાવા જમા કરાવો. "
+            f"આ પ્રક્રિયા બિલકુલ વિનામૂલ્યે છે અને તમારું બેલેન્સ સંપૂર્ણ સુરક્ષિત છે."
         )
 
     if "FREEZE" in issue:
         freeze_dt = snapshot.get("freezeDetails") or {}
-        docs = freeze_dt.get("requiredDocuments", "Aadhaar Card અને PAN Card")
+        docs = gujaratiDocs(freeze_dt.get("requiredDocuments") or "Aadhaar Card, PAN Card")
+        when = freeze_dt.get("resolutionTime") or "દસ્તાવેજ ચકાસ્યા બાદ"
         return (
             f"{salute(name)}, કેવાયસી રિન્યુઅલ બાકી હોવાથી ખાતા પર ડેબિટ ફ્રીઝ છે. "
-            f"તેને હટાવવા માટે {docs} ની નકલ સાથે નજીકની બ્રાન્ચમાં Re-KYC ફોર્મ જમા કરો. "
-            f"દસ્તાવેજ ચકાસ્યા બાદ ૨ થી ૪ કલાકમાં ડેબિટ ફ્રીઝ અનફ્રીઝ થઈ જશે."
+            f"તેને હટાવવા માટે {docs} ની નકલ સાથે નજીકની બ્રાન્ચમાં કેવાયસી ફોર્મ જમા કરો. "
+            f"{when} થઈ જશે."
         )
 
     if "CHEQUE" in issue:
@@ -165,7 +166,7 @@ def explainFundsFromSnapshot(snapshot: dict[str, Any], customer_name: str) -> st
     if "LIEN" in issue and hold > 0:
         lien = snapshot.get("lienDetails") or {}
         ref = lien.get("referenceNumber") or snapshot.get("extra", {}).get("referenceNumber") or ""
-        authority = lien.get("authority") or "આવકવેરા વિભાગ"
+        authority = gujaratiPart(lien.get("authority") or "") or "આવકવેરા વિભાગ"
         ref_bit = f" (સંદર્ભ {ref})" if ref else ""
         return (
             f"{salute(name)}, તમારા ખાતામાં કુલ ₹{ledger:,} છે. તેમાંથી ₹{hold:,} પર લિયન{ref_bit} "
@@ -179,13 +180,13 @@ def explainFundsFromSnapshot(snapshot: dict[str, Any], customer_name: str) -> st
         ref_bit = f" સંદર્ભ {ref}." if ref else ""
         return (
             f"{salute(name)}, કુલ ₹{ledger:,} માંથી ₹{hold:,} હોલ્ડમાં છે{ref_bit} "
-            f"ઉપલબ્ધ રકમ ₹{avail:,} છે. હોલ્ડ રકમ ગઈ નથી — સેટલમેન્ટ/ચકાસણી પછી સ્થિતિ અપડેટ થશે."
+            f"ઉપલબ્ધ રકમ ₹{avail:,} છે. હોલ્ડ રકમ ગઈ નથી — સેટલમેન્ટ અને ચકાસણી પછી સ્થિતિ અપડેટ થશે."
         )
 
     if avail != ledger:
         return (
             f"{salute(name)}, કુલ લેજર બેલેન્સ ₹{ledger:,} છે અને હાલ વાપરી શકાય તેવી રકમ ₹{avail:,} છે. "
-            f"બાકીની ₹{ledger - avail:,} રકમ હાલ મર્યાદા/હોલ્ડ અંતર્ગત છે."
+            f"બાકીની ₹{ledger - avail:,} રકમ હાલ હોલ્ડ અંતર્ગત છે."
         )
 
     return (

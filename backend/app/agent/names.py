@@ -67,3 +67,25 @@ def salute(name: str) -> str:
         return "ગ્રાહક મિત્ર"
     latin_first = parts[0]
     return f"{gujaratiFirstName(name)}{honorific(latin_first)}"
+
+
+_GU_DOCS = {
+    "aadhaar card": "આધાર કાર્ડ", "aadhaar": "આધાર કાર્ડ", "pan card": "પાન કાર્ડ",
+    "passport size photo": "પાસપોર્ટ સાઇઝ ફોટો", "photo": "ફોટો",
+}
+
+
+def gujaratiPart(text: str) -> str:
+    """'Rajesh Traders (રાજેશ ટ્રેડર્સ)' -> 'રાજેશ ટ્રેડર્સ', so TTS never reads English."""
+    import re as _re
+    m = _re.search(r"\(([^()]*[\u0A80-\u0AFF][^()]*)\)", text or "")
+    return m.group(1).strip() if m else (text or "")
+
+
+def gujaratiDocs(text: str) -> str:
+    """'Aadhaar Card, PAN Card, Passport Size Photo' -> 'આધાર કાર્ડ, પાન કાર્ડ અને પાસપોર્ટ સાઇઝ ફોટો'."""
+    parts = [p.strip() for p in (text or "").replace(" and ", ",").split(",") if p.strip()]
+    out = [_GU_DOCS.get(p.lower(), p) for p in parts]
+    if len(out) > 1:
+        return ", ".join(out[:-1]) + " અને " + out[-1]
+    return out[0] if out else ""
