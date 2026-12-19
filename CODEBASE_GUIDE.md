@@ -50,6 +50,30 @@ flowchart TD
     EndNode --> END([STOP])
 ```
 
+### How one turn runs
+
+The diagram above is the whole call, which spans many turns. A phone call waits
+for the customer after every reply, so each turn is one `workflow.invoke(...)`
+of the compiled `StateGraph(CallState)`:
+
+```mermaid
+flowchart LR
+    S([START]) -->|phase router| N{routeByPhase}
+    N -->|consent| C[ConsentNode] --> E([END])
+    N -->|verify| V[VerifyNode]
+    V -->|verified| F[FetchNode] --> X[ExplainNode] --> E
+    V -->|wrong / 3 failures| E
+    N -->|conversation| T[ConversationNode] --> E
+    N -->|handoff_connecting| M[ManagerJoinNode] --> E
+    N -->|handoff / human| H[HandoffNode] --> E
+    N -->|end| D[EndNode] --> E
+```
+
+Nodes decide where the call goes next by setting `phase`; the router reads it on
+the next turn. `SahayakAgent.processTurn` only calls the graph, so the routing
+lives in one place. `backend/tests/test_graph_runtime.py` checks that every turn
+is a graph invoke.
+
 ---
 
 ## 4. Node Responsibilities

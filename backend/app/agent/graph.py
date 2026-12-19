@@ -1,20 +1,31 @@
 """
 LangGraph StateGraph for Sahayak Voice.
-A clean, beginner-friendly state machine powering all 5 banking cases.
+One state machine powers all 5 banking cases, and EVERY customer turn runs
+through it with `workflow.invoke(...)`.
 
 HOW TO READ THIS GRAPH:
-1. START -> GreetNode -> ConsentNode
-2. ConsentNode -> (VerifyNode | EndNode)
-3. VerifyNode -> (FetchNode | VerifyNode | EndNode)
-4. FetchNode -> ExplainNode -> ConversationNode
-5. ConversationNode -> (ConversationNode | HandoffNode | EndNode)
-6. HandoffNode -> (HandoffNode | EndNode)
-7. EndNode -> END
+A phone call waits for the customer after every reply, so one invoke = one
+turn. The graph starts at a router that looks at the call's phase, runs the
+node for that phase, and stops at END until the customer speaks again.
+
+    START ─ routeByPhase ─┬─ greet              → GreetNode        → END
+                          ├─ consent            → ConsentNode      → END
+                          ├─ verify             → VerifyNode ─┬─ verified → FetchNode → ExplainNode → END
+                          │                                   └─ not yet / failed → END
+                          ├─ explain/conversation → ConversationNode → END
+                          ├─ handoff_connecting → ManagerJoinNode  → END   (manager speaks first)
+                          ├─ handoff / human    → HandoffNode      → END
+                          └─ end                → EndNode          → END
+
+Where the call goes next (verify again, conversation, handoff, end) is decided
+inside the nodes by setting `phase`; the router reads it on the next turn.
 """
 
 from __future__ import annotations
 
 from typing import Any, Literal
+
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
 from app.agent.nodes.consent import getConsent
@@ -23,42 +34,44 @@ from app.agent.nodes.end import endCall
 from app.agent.nodes.explain import explainIssue
 from app.agent.nodes.fetch import fetchAccount
 from app.agent.nodes.greet import greetCustomer
-from app.agent.nodes.handoff import handleHandoff
+from app.agent.nodes.handoff import handleHandoff, startHumanConversation
 from app.agent.nodes.verify import verifyCustomer
 from app.agent.state import CallState
 
 
-# ── Node Wrappers ─────────────────────────────────────────────────────────────
-
-def greetStep(state: CallState) -> CallState:
-    patch = greetCustomer(state)
-    return {**state, **patch}
+def _db(config: RunnableConfig | None) -> Any:
+    """The bank data source travels in the run config, not in the call state."""
+    return ((config or {}).get("configurable") or {}).get("db")
 
 
-def consentStep(state: CallState) -> CallState:
-    patch = getConsent(state)
-    return {**state, **patch}
+# ── Nodes ─────────────────────────────────────────────────────────────────────
+# Each node runs one existing step and returns only the fields it changed;
+# LangGraph merges them into the call state.
+
+def greetStep(state: CallState, config: RunnableConfig = None) -> dict[str, Any]:
+    return greetCustomer(state, _db(config))
 
 
-def verifyStep(state: CallState) -> CallState:
-    patch = verifyCustomer(state)
-    return {**state, **patch}
+def consentStep(state: CallState, config: RunnableConfig = None) -> dict[str, Any]:
+    return getConsent(state, _db(config))
 
 
-def fetchStep(state: CallState) -> CallState:
-    patch = fetchAccount(state)
-    return {**state, **patch}
+def verifyStep(state: CallState, config: RunnableConfig = None) -> dict[str, Any]:
+    return verifyCustomer(state, _db(config))
 
 
-def explainStep(state: CallState) -> CallState:
-    patch = explainIssue(state)
-    return {**state, **patch}
+def fetchStep(state: CallState, config: RunnableConfig = None) -> dict[str, Any]:
+    return fetchAccount(state, _db(config))
 
 
-def conversationStep(state: CallState) -> CallState:
-    patch = handleConversation(state)
+def explainStep(state: CallState, config: RunnableConfig = None) -> dict[str, Any]:
+    return explainIssue(state, _db(config))
+
+
+def conversationStep(state: CallState, config: RunnableConfig = None) -> CallState:
+    patch = handleConversation(state, _db(config))
     updated = {**state, **patch}
-    # Explicit LangGraph conditional edge routing
+    # Where the call goes after this answer: same rules as the graph's routing
     next_target = routeAfterConversation(updated)
     if next_target == "HandoffNode":
         updated["phase"] = "handoff_connecting"
@@ -69,34 +82,53 @@ def conversationStep(state: CallState) -> CallState:
     return updated
 
 
-def handoffStep(state: CallState) -> CallState:
-    patch = handleHandoff(state)
-    return {**state, **patch}
+def managerJoinStep(state: CallState, config: RunnableConfig = None) -> dict[str, Any]:
+    """The manager picks up the call and speaks first."""
+    return startHumanConversation(state, _db(config))
 
 
-def endStep(state: CallState) -> CallState:
-    patch = endCall(state)
-    return {**state, **patch}
+def handoffStep(state: CallState, config: RunnableConfig = None) -> dict[str, Any]:
+    return handleHandoff(state, _db(config))
 
 
-# ── Routing Functions ─────────────────────────────────────────────────────────
+def endStep(state: CallState, config: RunnableConfig = None) -> dict[str, Any]:
+    return endCall(state, _db(config))
 
-def routeAfterConsent(state: CallState) -> Literal["VerifyNode", "EndNode"]:
-    if state.get("callEnded") or state.get("phase") == "end":
+
+# ── Routing ───────────────────────────────────────────────────────────────────
+
+def routeByPhase(state: CallState) -> str:
+    """Entry edge: which node handles this customer turn."""
+    phase = state.get("phase", "consent")
+    mode = state.get("callMode", "ai")
+
+    if phase == "handoff_connecting":
+        return "ManagerJoinNode"
+    # Once the manager has the call, the AI never answers again
+    if mode == "human" or phase == "handoff":
+        return "HandoffNode"
+    if phase == "greet":
+        return "GreetNode"
+    if phase == "consent":
+        return "ConsentNode"
+    if phase == "verify":
+        return "VerifyNode"
+    if phase in ("explain", "conversation"):
+        return "ConversationNode"
+    if phase == "end":
         return "EndNode"
-    return "VerifyNode"
+    return END
 
 
-def routeAfterVerify(state: CallState) -> Literal["FetchNode", "VerifyNode", "EndNode"]:
-    if state.get("callEnded") or state.get("phase") == "end":
-        return "EndNode"
-    if state.get("verified"):
+def routeAfterVerify(state: CallState) -> Literal["FetchNode", "__end__"]:
+    """Verified in this turn: fetch and explain right away, in the same reply."""
+    if state.get("verified") and state.get("phase") == "fetch":
         return "FetchNode"
-    return "VerifyNode"
+    return END  # wrong digits (ask again next turn) or 3 failures (call ended)
 
 
 def routeAfterConversation(state: CallState) -> Literal["ConversationNode", "HandoffNode", "EndNode"]:
-    """Conditional edge evaluating customer intent flags to route to Handoff, End, or loop."""
+    """Customer asked for a manager → handoff; said goodbye → end; else keep talking."""
     if state.get("callEnded") or state.get("phase") == "end":
         return "EndNode"
     if state.get("handoffRequested") or state.get("phase") in ("handoff", "handoff_connecting"):
@@ -104,16 +136,22 @@ def routeAfterConversation(state: CallState) -> Literal["ConversationNode", "Han
     return "ConversationNode"
 
 
-def routeAfterHandoff(state: CallState) -> Literal["HandoffNode", "EndNode"]:
-    if state.get("callEnded") or state.get("phase") == "end":
-        return "EndNode"
-    return "HandoffNode"
+# ── StateGraph ────────────────────────────────────────────────────────────────
 
+NODE_FOR_PHASE = {
+    "GreetNode": "GreetNode",
+    "ConsentNode": "ConsentNode",
+    "VerifyNode": "VerifyNode",
+    "ConversationNode": "ConversationNode",
+    "ManagerJoinNode": "ManagerJoinNode",
+    "HandoffNode": "HandoffNode",
+    "EndNode": "EndNode",
+    END: END,
+}
 
-# ── StateGraph Workflow Construction ──────────────────────────────────────────
 
 def buildWorkflow():
-    """Builds and compiles the full LangGraph StateGraph."""
+    """Builds and compiles the call's LangGraph StateGraph."""
     graph = StateGraph(CallState)
 
     graph.add_node("GreetNode", greetStep)
@@ -122,32 +160,39 @@ def buildWorkflow():
     graph.add_node("FetchNode", fetchStep)
     graph.add_node("ExplainNode", explainStep)
     graph.add_node("ConversationNode", conversationStep)
+    graph.add_node("ManagerJoinNode", managerJoinStep)
     graph.add_node("HandoffNode", handoffStep)
     graph.add_node("EndNode", endStep)
 
-    graph.add_edge(START, "GreetNode")
-    graph.add_edge("GreetNode", "ConsentNode")
-    graph.add_conditional_edges("ConsentNode", routeAfterConsent)
-    graph.add_conditional_edges("VerifyNode", routeAfterVerify)
+    graph.add_conditional_edges(START, routeByPhase, NODE_FOR_PHASE)
+    graph.add_conditional_edges("VerifyNode", routeAfterVerify, {"FetchNode": "FetchNode", END: END})
     graph.add_edge("FetchNode", "ExplainNode")
-    graph.add_edge("ExplainNode", "ConversationNode")
-    graph.add_conditional_edges("ConversationNode", routeAfterConversation)
-    graph.add_conditional_edges("HandoffNode", routeAfterHandoff)
-    graph.add_edge("EndNode", END)
+
+    # Every other node ends the turn: the customer speaks next
+    for node in ("GreetNode", "ConsentNode", "ExplainNode", "ConversationNode",
+                 "ManagerJoinNode", "HandoffNode", "EndNode"):
+        graph.add_edge(node, END)
 
     return graph.compile()
 
 
-# ── Single-Turn Runtime Dispatcher (Used by WebSocket) ─────────────────────────
+# ── Runtime (used by the WebSocket call loop and the tests) ───────────────────
 
 class SahayakAgent:
-    """Manages turn-by-turn conversation for live WebSocket and test runs."""
+    """Runs one customer turn at a time through the compiled graph."""
 
     def __init__(self) -> None:
         self.workflow = buildWorkflow()
 
+    def runGraph(self, state: CallState, db: Any = None) -> CallState:
+        result = self.workflow.invoke(state, config={"configurable": {"db": db}})
+        # invoke returns the full state; keep any extra fields the caller set
+        updated = {**state, **result}
+        self.recordTurnReply(updated)
+        return updated
+
     def initializeCall(self, state: CallState, db: Any = None) -> CallState:
-        """Starts call: loads snapshot and triggers GreetNode."""
+        """Starts the call: loads the account snapshot, then GreetNode speaks."""
         snap = state.get("snapshot") or state.get("accountFacts") or {}
         if not snap:
             from app.tools.banking import getAccountSnapshot
@@ -157,61 +202,13 @@ class SahayakAgent:
             state["customerName"] = snap.get("customerName", "ગ્રાહક")
             state["caseType"] = snap.get("primaryIssue", "")
 
-        patch = greetCustomer(state, db)
-        updated = {**state, **patch}
-        self.recordTurnReply(updated)
-        return updated
+        return self.runGraph({**state, "phase": "greet"}, db)
 
     def processTurn(self, state: CallState, db: Any = None) -> CallState:
-        """Dispatches customer turn to the active node based on phase and mode."""
-        phase = state.get("phase", "consent")
-        mode = state.get("callMode", "ai")
-
-        if phase == "handoff_connecting":
-            from app.agent.nodes.handoff import startHumanConversation
-
-            patch = startHumanConversation(state, db)
-            updated = {**state, **patch}
-            self.recordTurnReply(updated)
-            return updated
-
-        # Manager mode — no Sahayak conversation
-        if mode == "human" or phase == "handoff":
-            patch = handleHandoff(state, db)
-            updated = {**state, **patch}
-            self.recordTurnReply(updated)
-            return updated
-
-        if phase == "consent":
-            patch = getConsent(state, db)
-            updated = {**state, **patch}
-            self.recordTurnReply(updated)
-            return updated
-
-        if phase == "verify":
-            patch = verifyCustomer(state, db)
-            updated = {**state, **patch}
-            # Auto-chain to fetch and explain if verification just succeeded
-            if updated.get("verified") and updated.get("phase") == "fetch":
-                fetch_patch = fetchAccount(updated, db)
-                updated = {**updated, **fetch_patch}
-                explain_patch = explainIssue(updated, db)
-                updated = {**updated, **explain_patch}
-            self.recordTurnReply(updated)
-            return updated
-
-        if phase in ("explain", "conversation"):
-            updated = conversationStep(state)
-            self.recordTurnReply(updated)
-            return updated
-
-        if phase == "end":
-            patch = endCall(state, db)
-            updated = {**state, **patch}
-            self.recordTurnReply(updated)
-            return updated
-
-        return state
+        """One customer turn: the graph routes it to the node for the call's phase."""
+        if routeByPhase(state) == END:
+            return state  # unknown phase: nothing to do
+        return self.runGraph(state, db)
 
     @staticmethod
     def recordTurnReply(state: CallState) -> None:

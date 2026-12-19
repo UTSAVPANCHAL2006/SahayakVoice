@@ -24,6 +24,30 @@ flowchart LR
     H -- goodbye --> E
 ```
 
+### How one turn runs
+
+The diagram above is the whole call, which spans many turns. A phone call waits
+for the customer after every reply, so each turn is one `workflow.invoke(...)`
+of the compiled `StateGraph(CallState)`:
+
+```mermaid
+flowchart LR
+    S([START]) -->|phase router| N{routeByPhase}
+    N -->|consent| C[ConsentNode] --> E([END])
+    N -->|verify| V[VerifyNode]
+    V -->|verified| F[FetchNode] --> X[ExplainNode] --> E
+    V -->|wrong / 3 failures| E
+    N -->|conversation| T[ConversationNode] --> E
+    N -->|handoff_connecting| M[ManagerJoinNode] --> E
+    N -->|handoff / human| H[HandoffNode] --> E
+    N -->|end| D[EndNode] --> E
+```
+
+Nodes decide where the call goes next by setting `phase`; the router reads it on
+the next turn. `SahayakAgent.processTurn` only calls the graph, so the routing
+lives in one place. `backend/tests/test_graph_runtime.py` checks that every turn
+is a graph invoke.
+
 Everything except **Conversation** and the manager's replies is deterministic: consent,
 verification and the first explanation are templates over the account snapshot, so they are
 instant and cannot hallucinate. The LLM only handles the open conversation, and when it is
@@ -47,7 +71,7 @@ case rules read these values at runtime.
 | Stage | Engine |
 | --- | --- |
 | Speech to text | Sarvam **Saaras v3** (`gu-IN`) |
-| Agent | LangGraph state machine ([`agent/graph.py`](backend/app/agent/graph.py)) |
+| Agent | LangGraph `StateGraph`, one `invoke` per customer turn ([`agent/graph.py`](backend/app/agent/graph.py)) |
 | LLM | OpenAI **gpt-4o-mini**, streaming JSON mode; tools only when the customer asks for an action |
 | Text to speech | Sarvam **Bulbul v3**: `kavya` for the agent, `ratan` for the manager, 22.05 kHz WAV |
 
