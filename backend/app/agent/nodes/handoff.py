@@ -1,6 +1,6 @@
 """
 Handoff and Manager Node for Sahayak Voice.
-Controls human escalation to Senior Relationship Manager (Vikram Mehta / Ratan voice).
+Controls human escalation to Senior Relationship Manager (Ramesh Desai / Ratan voice).
 CRITICAL RULES:
 1. Manager speaks FIRST automatically upon connection — customer does NOT need to say 'hello'.
 2. Once handoff is connected, callMode = 'human'; AI mode stops.
@@ -42,7 +42,8 @@ def startHumanConversation(state: CallState, db: Any = None) -> dict[str, Any]:
     last_unresolved = proof.get("callMemory", {}).get("lastCustomerQuestion", "")
 
     # Build proactive opening greeting from manager
-    manager_name = "વિક્રમ મહેતા"
+    # Not the name of any customer: "Vikram" talking to Vikram Mehta sounded wrong
+    manager_name = "રમેશ દેસાઈ"
     manager_greeting = buildManagerOpeningGreeting(
         customer_name=customer_name,
         primary_issue=primary_issue,

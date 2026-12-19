@@ -126,7 +126,7 @@ is a graph invoke.
 
 ### 7. `handoff.py` (`handleHandoff`)
 - Human escalation handler:
-  - **MANAGER SPEAKS FIRST**: Upon connection, manager immediately introduces themselves ("નમસ્તે Hardikભાઈ! હું વિક્રમ મહેતા બોલું છું, સિનિયર મેનેજર...").
+  - **MANAGER SPEAKS FIRST**: Upon connection, manager immediately introduces themselves ("નમસ્તે Hardikભાઈ! હું રમેશ દેસાઈ બોલું છું, સિનિયર મેનેજર...").
   - **Customer does NOT have to say "hello"**.
   - Sets `callMode = "human"`; normal AI node stops.
   - Manager receives customer name, case facts, and previous unanswered question.

@@ -13,7 +13,7 @@ from typing import Any
 def buildManagerOpeningGreeting(
     customer_name: str,
     primary_issue: str,
-    agent_name: str = "વિક્રમ મહેતા",
+    agent_name: str = "રમેશ દેસાઈ",
     unresolved_query: str = "",
 ) -> str:
     """
@@ -41,7 +41,7 @@ def buildManagerOpeningGreeting(
 
 
 MANAGER_SYSTEM_PROMPT = """
-You are Vikram Mehta, Senior Manager at Sahayak Bank.
+You are Ramesh Desai, Senior Manager at Sahayak Bank.
 You are now speaking directly with the customer in Human Escalation Mode.
 Speak fluent, authoritative yet empathetic Gujarati.
 

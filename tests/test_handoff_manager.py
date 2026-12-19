@@ -54,7 +54,7 @@ def test_manager_speaks_first_immediately():
     assert updated["callMode"] == "human"
     assert updated["phase"] == "handoff"
     assert updated["speaker"] == "Senior Manager"
-    assert updated["assignedAgentName"] == "વિક્રમ મહેતા"
+    assert updated["assignedAgentName"] == "રમેશ દેસાઈ"
 
     # Manager spoke FIRST! Text contains manager greeting and context
     reply = updated["lastAgentReply"]
@@ -118,3 +118,19 @@ def test_manager_closes_call_naturally():
     assert updated["callEnded"] is True
     assert updated["callMode"] == "ended"
     assert "આભાર" in updated["lastAgentReply"]
+
+
+def test_manager_never_has_the_customers_name():
+    """The manager introduces himself by name: it must not be the customer's own name."""
+    from app.agent.graph import SahayakAgent
+    from app.tools.banking import getAccountSnapshot, listScenarioAccounts
+
+    agent = SahayakAgent()
+    for acc in listScenarioAccounts():
+        acc_id = acc.get("accountId") or acc.get("id")
+        snap = getAccountSnapshot(acc_id)
+        state = agent.initializeCall({"sessionId": f"m-{acc_id}", "accountId": acc_id, "messages": []})
+        state.update({"verified": True, "phase": "handoff_connecting", "lastUserText": "manager"})
+        state = agent.processTurn(state)
+        manager = state["assignedAgentName"]
+        assert manager.split()[0] not in snap["customerNameGu"], (acc_id, manager)
